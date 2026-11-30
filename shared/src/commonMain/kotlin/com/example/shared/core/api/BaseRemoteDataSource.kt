@@ -26,7 +26,6 @@ abstract class BaseRemoteDataSource(
             val statusCode = response.status.value
             val rawBody = response.bodyAsText()
             
-            println("KannaDebug: Raw Response ($statusCode): $rawBody")
 
             // Parse json thô trước để kiểm tra cấu trúc
             val jsonElement = json.parseToJsonElement(rawBody)
@@ -51,7 +50,6 @@ abstract class BaseRemoteDataSource(
                             NetworkResult.Error("Dữ liệu trống")
                         }
                     } catch (e: Exception) {
-                        println("KannaDebug: Data Mapping Error: ${e.message}")
                         NetworkResult.Error("Lỗi cấu trúc dữ liệu: ${e.message}")
                     }
                 }
@@ -62,7 +60,6 @@ abstract class BaseRemoteDataSource(
                 NetworkResult.Error(message, statusCodeFromApi ?: statusCode)
             }
         } catch (e: Exception) {
-            println("KannaDebug: Network/Request Exception: ${e.message}")
             NetworkResult.Error(e.message ?: "Network error")
         }
 

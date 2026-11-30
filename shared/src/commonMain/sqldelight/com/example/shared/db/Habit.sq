@@ -13,7 +13,11 @@ CREATE TABLE habit_entity (
     startTime TEXT, -- Thời gian bắt đầu (HH:mm)
     endTime TEXT,   -- Thời gian kết thúc (HH:mm)
     habitType TEXT NOT NULL, -- BUILD, QUIT
-    createdAt INTEGER NOT NULL
+    createdAt INTEGER NOT NULL,
+    pauseFrom TEXT,
+    pauseUntil TEXT,
+    archivedFrom TEXT,
+    plan_json TEXT
 );
 
 CREATE TABLE habit_completion (
@@ -39,8 +43,8 @@ getHabitById:
 SELECT * FROM habit_entity WHERE id = ?;
 
 insertHabit:
-INSERT OR REPLACE INTO habit_entity(id, name, icon, color, goalValue, goalUnit, frequency, repeatDays, reminderTime, startTime, endTime, habitType, createdAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO habit_entity(id, name, icon, color, goalValue, goalUnit, frequency, repeatDays, reminderTime, startTime, endTime, habitType, createdAt, pauseFrom, pauseUntil, archivedFrom, plan_json)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 deleteHabit:
 DELETE FROM habit_entity WHERE id = ?;
@@ -70,3 +74,24 @@ SELECT * FROM habit_log WHERE habitId = ? ORDER BY actionTime DESC;
 
 deleteLogsForHabit:
 DELETE FROM habit_log WHERE habitId = ?;
+
+lastInsertedHabitId:
+SELECT last_insert_rowid();
+
+deleteCompletionsForHabit:
+DELETE FROM habit_completion WHERE habitId = ?;
+
+countHabits:
+SELECT count(*) FROM habit_entity;
+
+updateScheduleStatus:
+UPDATE habit_entity SET pauseFrom = ?, pauseUntil = ?, archivedFrom = ? WHERE id = ?;
+
+lastHabitLogId:
+SELECT id FROM habit_log WHERE habitId = ? AND targetDate = ? ORDER BY id DESC LIMIT 1;
+
+updateHabitPlan:
+UPDATE habit_entity SET plan_json = ? WHERE id = ?;
+
+getCompletionsBetween:
+SELECT * FROM habit_completion WHERE completedDate BETWEEN ? AND ?;

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="monetization_wake_title">Nhắc nhở đánh thức màn hình</string>
+    <string name="monetization_wake_toggle">Hiển thị việc hôm nay khi đến giờ nhắc nhở</string>
+    <string name="monetization_wake_explanation">Mặc định tắt. Khi bật, tên công việc có thể hiển thị trên màn hình khóa. Mã PIN hoặc khóa sinh trắc học vẫn được bảo vệ. Không có quảng cáo trên màn hình này.</string>
+    <string name="monetization_fullscreen_allowed">Quyền toàn màn hình: đã cho phép</string>
+    <string name="monetization_fullscreen_denied">Quyền toàn màn hình: chưa được cấp hoặc không khả dụng; ứng dụng sẽ dùng thông báo thông thường.</string>
+    <string name="monetization_notifications_allowed">Thông báo nhắc nhở: đã cho phép</string>
+    <string name="monetization_notifications_blocked">Thông báo nhắc nhở: bị chặn. Hãy bật thông báo trong phần cài đặt Android.</string>
+    <string name="monetization_open_permission_settings">Mở cài đặt quyền Android</string>
+    <string name="monetization_settings_unavailable">Hãy mở cài đặt thông báo của ứng dụng trong phần Cài đặt Android.</string>
+    <string name="monetization_today_title">Nhắc nhở hôm nay</string>
+    <string name="monetization_today_hint">Từng bước nhỏ đều có ý nghĩa. Khóa thiết bị của bạn vẫn được bảo vệ.</string>
+    <string name="monetization_save_error">Không thể lưu thay đổi. Vui lòng thử lại.</string>
+    <string name="monetization_load_error">Không thể tải công việc hôm nay.</string>
+    <string name="monetization_retry">Thử lại</string>
+    <string name="monetization_empty_today">Hôm nay chưa có công việc nào được lên lịch.</string>
+    <string name="monetization_close">Đóng</string>
+    <string name="monetization_progress">%1$d/%2$d %3$s</string>
+    <string name="monetization_privacy_choices">Lựa chọn quyền riêng tư quảng cáo</string>
+    <string name="monetization_privacy_error">Chưa thể mở lựa chọn quyền riêng tư. Vui lòng thử lại.</string>
+</resources>

@@ -1,0 +1,13 @@
+<resources>
+    <string name="habit_widget_title">Kanna · Hôm nay</string>
+    <string name="habit_widget_empty">Hôm nay chưa có thói quen</string>
+    <string name="habit_widget_record">Ghi tiến độ</string>
+    <string name="habit_widget_quick">Kanna · Ghi nhanh</string>
+    <string name="habit_widget_add">Cộng %1$d</string>
+    <string name="habit_widget_subtract">Trừ một</string>
+    <string name="habit_widget_zero">Ghi 0</string>
+    <string name="habit_widget_settings">Chọn thói quen</string>
+    <string name="habit_widget_auto">Tự động</string>
+    <string name="habit_widget_save">Lưu</string>
+    <string name="habit_widget_cancel">Hủy</string>
+</resources>

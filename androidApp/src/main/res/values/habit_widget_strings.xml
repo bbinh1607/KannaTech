@@ -1,0 +1,13 @@
+<resources>
+    <string name="habit_widget_title">Kanna · Today</string>
+    <string name="habit_widget_empty">No habits today</string>
+    <string name="habit_widget_record">Record progress</string>
+    <string name="habit_widget_quick">Kanna · Quick habit</string>
+    <string name="habit_widget_add">Add %1$d</string>
+    <string name="habit_widget_subtract">Subtract one</string>
+    <string name="habit_widget_zero">Record zero</string>
+    <string name="habit_widget_settings">Choose a habit</string>
+    <string name="habit_widget_auto">Automatic</string>
+    <string name="habit_widget_save">Save</string>
+    <string name="habit_widget_cancel">Cancel</string>
+</resources>

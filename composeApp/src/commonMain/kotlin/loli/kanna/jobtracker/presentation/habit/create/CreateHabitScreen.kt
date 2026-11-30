@@ -1,646 +1,300 @@
 package loli.kanna.jobtracker.presentation.habit.create
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import loli.kanna.localization.*
+import loli.kanna.ui.motion.HabitReveal
+import loli.kanna.localization.appStringResource as stringResource
+import loli.kanna.resources.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.example.shared.domain.model.HabitType
+import loli.kanna.jobtracker.presentation.habit.habitExtra
 import kotlinx.datetime.*
-import loli.kanna.jobtracker.presentation.habit.create.components.*
 import org.koin.core.parameter.parametersOf
 
 class CreateHabitScreen(
     private val habitId: Int? = null,
+    private val copyFrom: Int? = null,
+    private val copySuffix: String = "",
 ) : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val viewModel = getScreenModel<CreateHabitViewModel> { parametersOf(habitId) }
-        val state by viewModel.state.collectAsState()
+        val model = getScreenModel<CreateHabitViewModel> { parametersOf(CreateHabitInput(habitId, copyFrom, copySuffix)) }
+        val state by model.state.collectAsState()
+        var timeTarget by rememberSaveable { mutableStateOf<String?>(null) }
+        var submitAttempt by remember { mutableIntStateOf(0) }
+        val nameField = remember { BringIntoViewRequester() }
+        val goalField = remember { BringIntoViewRequester() }
+        val scheduleField = remember { BringIntoViewRequester() }
+        val nameFocus = remember { FocusRequester() }
+        val goalFocus = remember { FocusRequester() }
         val focusManager = LocalFocusManager.current
-
-        var showTimePicker by remember { mutableStateOf(false) }
-        var timePickerType by remember { mutableStateOf("reminder") } // "reminder", "start", "end"
-        
-        val timePickerState =
-            rememberTimePickerState(initialHour = 9, initialMinute = 30, is24Hour = true)
-
-        val datePickerState = rememberDatePickerState()
-
-        val isEditMode = habitId != null
-
-        LaunchedEffect(state.isSaved) {
-            if (state.isSaved) navigator.pop()
-        }
-
-        Scaffold(
-            topBar = {
-                CenterAlignedTopAppBar(
-                    title = {
-                        Text(
-                            if (!isEditMode) "Tạo thói quen mới" else "Chỉnh sửa thói quen",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { navigator.pop() }) {
-                            Icon(
-                                Icons.Default.ArrowBackIosNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.White),
-                )
-            },
-            bottomBar = {
-                Button(
-                    onClick = { viewModel.saveHabit() },
-                    modifier = Modifier.fillMaxWidth().padding(20.dp).height(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF24C6D0)),
-                    enabled = !state.isSaving,
-                ) {
-                    if (state.isSaving) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    } else {
-                        Text(
-                            if (!isEditMode) "Thêm thói quen" else "Lưu thay đổi",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+        LaunchedEffect(state.isSaved) { if (state.isSaved) navigator.pop() }
+        LaunchedEffect(submitAttempt) {
+            if (submitAttempt > 0) {
+                when {
+                    state.nameError != null -> {
+                        nameFocus.requestFocus()
+                        nameField.bringIntoView()
                     }
-                }
-            },
-        ) { padding ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(padding)
-                            .background(Color.White)
-                            .verticalScroll(rememberScrollState())
-                            .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(24.dp),
-                ) {
-                    // TÊN THÓI QUEN
-                    Column {
-                        CreateHabitSectionTitle("TÊN THÓI QUEN")
-                        TextField(
-                            value = state.name,
-                            onValueChange = { viewModel.onNameChange(it) },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("VD: Đi hội thảo", color = Color.Gray) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions =
-                                KeyboardActions(
-                                    onDone = { focusManager.clearFocus() },
-                                ),
-                            colors =
-                                TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    focusedIndicatorColor = Color(0xFF24C6D0),
-                                    unfocusedIndicatorColor = Color.LightGray,
-                                ),
-                            textStyle =
-                                LocalTextStyle.current.copy(
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                        )
+                    state.goalError != null -> {
+                        goalFocus.requestFocus()
+                        goalField.bringIntoView()
                     }
-
-                    // BIỂU TƯỢNG VÀ MÀU SẮC
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        CreateHabitSelectionBox(
-                            "Biểu tượng",
-                            state.icon,
-                            icon = state.icon,
-                            modifier = Modifier.weight(1f),
-                            onClick = { viewModel.toggleIconPicker(true) },
-                        )
-                        CreateHabitSelectionBox(
-                            "Màu sắc",
-                            "Chọn màu",
-                            color = Color(state.color),
-                            modifier = Modifier.weight(1f),
-                            onClick = { viewModel.toggleColorPicker(true) },
-                        )
-                    }
-
-                    // THỜI GIAN THỰC HIỆN - MỚI
-                    Column {
-                        CreateHabitSectionTitle("THỜI GIAN THỰC HIỆN")
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            // Giờ bắt đầu
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFF9F9F9))
-                                    .clickable { 
-                                        timePickerType = "start"
-                                        showTimePicker = true 
-                                    }
-                                    .padding(12.dp)
-                            ) {
-                                Column {
-                                    Text("Bắt đầu", fontSize = 10.sp, color = Color.Gray)
-                                    Text(state.startTime ?: "--:--", fontWeight = FontWeight.Bold, color = if (state.startTime != null) Color(0xFF24C6D0) else Color.Gray)
-                                }
-                            }
-                            
-                            // Giờ kết thúc
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFF9F9F9))
-                                    .clickable { 
-                                        timePickerType = "end"
-                                        showTimePicker = true 
-                                    }
-                                    .padding(12.dp)
-                            ) {
-                                Column {
-                                    Text("Kết thúc", fontSize = 10.sp, color = Color.Gray)
-                                    Text(state.endTime ?: "--:--", fontWeight = FontWeight.Bold, color = if (state.endTime != null) Color(0xFF24C6D0) else Color.Gray)
-                                }
-                            }
-                        }
-                    }
-
-                    // MỤC TIÊU - DISABLED IN EDIT MODE
-                    Column(modifier = Modifier.alpha(if (isEditMode) 0.5f else 1f)) {
-                        CreateHabitSectionTitle("MỤC TIÊU")
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            OutlinedTextField(
-                                value = state.goalValue.toString(),
-                                onValueChange = { newValue ->
-                                    if (!isEditMode) {
-                                        newValue.toIntOrNull()?.let { viewModel.onGoalValueChange(it) }
-                                    }
-                                },
-                                modifier = Modifier.width(80.dp),
-                                enabled = !isEditMode,
-                                keyboardOptions =
-                                    KeyboardOptions(
-                                        keyboardType = KeyboardType.Number,
-                                        imeAction = ImeAction.Next,
-                                    ),
-                                shape = RoundedCornerShape(12.dp),
-                                colors =
-                                    OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF24C6D0),
-                                        unfocusedBorderColor = Color.LightGray,
-                                    ),
-                                textStyle = LocalTextStyle.current.copy(textAlign = TextAlign.Center),
-                            )
-
-                            OutlinedTextField(
-                                value = state.goalUnit,
-                                onValueChange = { if (!isEditMode) viewModel.onGoalUnitChange(it) },
-                                modifier = Modifier.weight(1f),
-                                enabled = !isEditMode,
-                                placeholder = {
-                                    Text(
-                                        "Đơn vị (VD: cốc nước, km...)",
-                                        fontSize = 14.sp,
-                                    )
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors =
-                                    OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF24C6D0),
-                                        unfocusedBorderColor = Color.LightGray,
-                                    ),
-                            )
-                        }
-                    }
-
-                    // TẦN SUẤT & NGÀY CỤ THỂ - DISABLED IN EDIT MODE
-                    Column(modifier = Modifier.alpha(if (isEditMode) 0.5f else 1f)) {
-                        CreateHabitSectionTitle("TẦN SUẤT & THỜI GIAN")
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFF5F5F5))
-                                    .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            CreateHabitSegmentButton(
-                                "Hàng ngày",
-                                isSelected = state.frequency == "Hàng ngày",
-                                modifier = Modifier.weight(1f),
-                            ) { if (!isEditMode) viewModel.onFrequencyChange("Hàng ngày") }
-                            CreateHabitSegmentButton(
-                                "Tùy chỉnh",
-                                isSelected = state.frequency == "Tùy chỉnh",
-                                modifier = Modifier.weight(1f),
-                            ) { if (!isEditMode) viewModel.onFrequencyChange("Tùy chỉnh") }
-                            CreateHabitSegmentButton(
-                                "Cụ thể",
-                                isSelected = state.frequency == "Ngày cụ thể",
-                                modifier = Modifier.weight(1f),
-                            ) { if (!isEditMode) viewModel.onFrequencyChange("Ngày cụ thể") }
-                        }
-
-                        if (state.frequency == "Tùy chỉnh") {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                listOf(
-                                    "T2",
-                                    "T3",
-                                    "T4",
-                                    "T5",
-                                    "T6",
-                                    "T7",
-                                    "CN",
-                                ).forEachIndexed { index, day ->
-                                    val dayNum = index + 1
-                                    val isSelected = state.selectedDays.contains(dayNum)
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .size(40.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    if (isSelected) {
-                                                        Color(0xFF24C6D0)
-                                                    } else {
-                                                        Color(
-                                                            0xFFF5F5F5,
-                                                        )
-                                                    },
-                                                ).clickable(enabled = !isEditMode) { viewModel.toggleDay(dayNum) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = day,
-                                            color = if (isSelected) Color.White else Color.Gray,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (state.frequency == "Ngày cụ thể") {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                "Chọn các ngày bạn muốn thực hiện (Ví dụ: ngày 1 và 15 tháng 3):",
-                                fontSize = 11.sp,
-                                color = Color.Gray,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Button(
-                                onClick = { viewModel.toggleDatePicker(true) },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !isEditMode,
-                                colors =
-                                    ButtonDefaults.buttonColors(
-                                        containerColor =
-                                            Color(
-                                                0xFFF5F5F5,
-                                            ),
-                                        contentColor = Color.Black,
-                                    ),
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Icon(
-                                    Icons.Default.CalendarMonth,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Thêm ngày cụ thể")
-                            }
-
-                            if (state.specificDates.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items(state.specificDates.toList().sorted()) { date ->
-                                        Surface(
-                                            modifier = Modifier.clip(RoundedCornerShape(8.dp)),
-                                            color = Color(0xFF24C6D0).copy(alpha = 0.1f),
-                                        ) {
-                                            Row(
-                                                modifier =
-                                                    Modifier.padding(
-                                                        horizontal = 8.dp,
-                                                        vertical = 4.dp,
-                                                    ),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    "${date.dayOfMonth}/${date.monthNumber}",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF24C6D0),
-                                                )
-                                                if (!isEditMode) {
-                                                    Spacer(modifier = Modifier.width(4.dp))
-                                                    Icon(
-                                                        Icons.Default.Close,
-                                                        contentDescription = null,
-                                                        modifier =
-                                                            Modifier.size(14.dp).clickable {
-                                                                viewModel.removeSpecificDate(date)
-                                                            },
-                                                        tint = Color(0xFF24C6D0),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // NHẮC NHỞ & THỜI GIAN - DISABLED IN EDIT MODE
-                    Column(modifier = Modifier.alpha(if (isEditMode) 0.5f else 1f)) {
-                        CreateHabitSectionTitle("NHẮC NHỞ")
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF9F9F9)),
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        "Thời gian nhắc nhở",
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Switch(
-                                        checked = state.reminderTime != null,
-                                        onCheckedChange = { if (!isEditMode) viewModel.toggleReminder(it) },
-                                        enabled = !isEditMode,
-                                        colors =
-                                            SwitchDefaults.colors(
-                                                checkedThumbColor = Color.White,
-                                                checkedTrackColor = Color(0xFF24C6D0),
-                                            ),
-                                    )
-                                }
-                                if (state.reminderTime != null) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(Color.White)
-                                                .clickable(enabled = !isEditMode) { 
-                                                    timePickerType = "reminder"
-                                                    showTimePicker = true 
-                                                }
-                                                .padding(12.dp),
-                                    ) {
-                                        Text(
-                                            "Bắt đầu lúc: ${state.reminderTime}",
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF24C6D0),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // LOẠI THÓI QUEN - DISABLED IN EDIT MODE
-                    Column(modifier = Modifier.alpha(if (isEditMode) 0.5f else 1f)) {
-                        CreateHabitSectionTitle("LOẠI THÓI QUEN")
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(Color(0xFFF5F5F5))
-                                    .padding(4.dp),
-                        ) {
-                            CreateHabitSegmentButton(
-                                "Xây dựng",
-                                isSelected = state.habitType == HabitType.BUILD,
-                                modifier = Modifier.weight(1f),
-                            ) { if (!isEditMode) viewModel.onHabitTypeChange(HabitType.BUILD) }
-                            CreateHabitSegmentButton(
-                                "Từ bỏ",
-                                isSelected = state.habitType == HabitType.QUIT,
-                                modifier = Modifier.weight(1f),
-                            ) { if (!isEditMode) viewModel.onHabitTypeChange(HabitType.QUIT) }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(80.dp))
-                }
-
-                // DATE PICKER DIALOG
-                if (state.showDatePicker) {
-                    DatePickerDialog(
-                        onDismissRequest = { viewModel.toggleDatePicker(false) },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                datePickerState.selectedDateMillis?.let {
-                                    val date =
-                                        Instant
-                                            .fromEpochMilliseconds(it)
-                                            .toLocalDateTime(TimeZone.UTC)
-                                            .date
-                                    viewModel.addSpecificDate(date)
-                                }
-                            }) { Text("Chọn", color = Color(0xFF24C6D0)) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { viewModel.toggleDatePicker(false) }) {
-                                Text(
-                                    "Hủy",
-                                )
-                            }
-                        },
-                    ) { DatePicker(state = datePickerState) }
-                }
-
-                // TIME PICKER DIALOG
-                if (showTimePicker) {
-                    AlertDialog(
-                        onDismissRequest = { showTimePicker = false },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                val hour = timePickerState.hour.toString().padStart(2, '0')
-                                val minute = timePickerState.minute.toString().padStart(2, '0')
-                                val time = "$hour:$minute"
-                                
-                                when(timePickerType) {
-                                    "reminder" -> viewModel.onReminderTimeChange(time)
-                                    "start" -> viewModel.onStartTimeChange(time)
-                                    "end" -> viewModel.onEndTimeChange(time)
-                                }
-                                showTimePicker = false
-                            }) { Text("Xác nhận", color = Color(0xFF24C6D0)) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = {
-                                when(timePickerType) {
-                                    "start" -> viewModel.onStartTimeChange(null)
-                                    "end" -> viewModel.onEndTimeChange(null)
-                                }
-                                showTimePicker = false
-                            }) { Text("Xóa", color = Color.Red) }
-                        },
-                        text = { TimePicker(state = timePickerState) },
-                    )
-                }
-
-                // PICKERS (Icon/Color)
-                if (state.showIconPicker) {
-                    PickerModal(
-                        "Chọn biểu tượng",
-                        onDismiss = { viewModel.toggleIconPicker(false) },
-                    ) {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(4),
-                            contentPadding = PaddingValues(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(viewModel.availableIcons) { icon ->
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .size(60.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(
-                                                if (state.icon == icon) {
-                                                    Color(0xFF24C6D0).copy(alpha = 0.1f)
-                                                } else {
-                                                    Color(
-                                                        0xFFF5F5F5,
-                                                    )
-                                                },
-                                            ).border(
-                                                2.dp,
-                                                if (state.icon == icon) Color(0xFF24C6D0) else Color.Transparent,
-                                                RoundedCornerShape(12.dp),
-                                            ).clickable { viewModel.onIconChange(icon) },
-                                    contentAlignment = Alignment.Center,
-                                ) { Text(icon, fontSize = 24.sp) }
-                            }
-                        }
-                    }
-                }
-
-                if (state.showColorPicker) {
-                    PickerModal(
-                        "Chọn màu sắc",
-                        onDismiss = { viewModel.toggleColorPicker(false) },
-                    ) {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(4),
-                            contentPadding = PaddingValues(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(viewModel.availableColors) { colorValue ->
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .size(60.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(colorValue))
-                                            .border(
-                                                3.dp,
-                                                if (state.color == colorValue) Color.Black else Color.Transparent,
-                                                CircleShape,
-                                            ).clickable { viewModel.onColorChange(colorValue) },
-                                )
-                            }
-                        }
+                    state.scheduleError != null -> {
+                        focusManager.clearFocus()
+                        scheduleField.bringIntoView()
                     }
                 }
             }
         }
-    }
-
-    @Composable
-    private fun PickerModal(
-        title: String,
-        onDismiss: () -> Unit,
-        content: @Composable () -> Unit,
-    ) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(title, fontWeight = FontWeight.Bold) },
-            text = { Box(modifier = Modifier.height(300.dp)) { content() } },
-            confirmButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(
-                        "Đóng",
-                        color = Color(0xFF24C6D0),
-                    )
+        Scaffold(
+            topBar = { TopAppBar(title = { Text(when {
+                copyFrom != null -> habitExtra("Nhân bản thói quen", "Duplicate habit")
+                habitId == null -> stringResource(Res.string.habit_add)
+                else -> stringResource(Res.string.habit_edit)
+            }) },
+                navigationIcon = { IconButton(onClick = { navigator.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.habit_back)) } }) },
+            bottomBar = {
+                Surface(tonalElevation = 3.dp) {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (!state.loadFailed) {
+                            state.saveError?.let {
+                                Text(
+                                    localizedHabitError(it),
+                                    modifier = Modifier.widthIn(max = 720.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                model.saveHabit()
+                                submitAttempt++
+                            },
+                            enabled = !state.isSaving && !state.isSaved && !state.isLoading && !state.loadFailed && (state.quickStep.toIntOrNull() ?: 0) in 1..100000,
+                            modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                        ) {
+                            if (state.isSaving) {
+                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(stringResource(if (state.isSaving) Res.string.habit_saving else Res.string.habit_save))
+                        }
+                    }
                 }
             },
-            containerColor = Color.White,
-            shape = RoundedCornerShape(24.dp),
-        )
+            modifier = Modifier.imePadding(),
+        ) { padding ->
+            HabitReveal(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                Column(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
+                    .widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator()
+                        return@Column
+                    }
+                    if (state.loadFailed) {
+                        Text(localizedHabitError(state.saveError.orEmpty()), color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = model::retryLoading) {
+                            Text(stringResource(Res.string.habit_retry_loading))
+                        }
+                        return@Column
+                    }
+                    Text(stringResource(Res.string.habit_intro), style = MaterialTheme.typography.headlineSmall)
+                    if (habitId == null && copyFrom == null) HabitTemplates(model::applyTemplate)
+                    OutlinedTextField(state.name, model::onNameChange, label = { Text(stringResource(Res.string.habit_name)) },
+                        placeholder = { Text(stringResource(Res.string.habit_name_hint)) },
+                        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(nameField).focusRequester(nameFocus),
+                        singleLine = true, shape = MaterialTheme.shapes.medium,
+                        isError = state.nameError != null, supportingText = { state.nameError?.let { Text(localizedHabitError(it)) } })
+                    Text(stringResource(Res.string.habit_type), style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(state.habitType == HabitType.BUILD, { model.onHabitTypeChange(HabitType.BUILD) }, { Text(stringResource(Res.string.habit_build)) })
+                        FilterChip(state.habitType == HabitType.QUIT, { model.onHabitTypeChange(HabitType.QUIT) }, { Text(stringResource(Res.string.habit_quit)) })
+                    }
+                    if (state.habitType == HabitType.QUIT) Text(habitExtra("Nhập giới hạn tối đa. Nhập 0 để đặt mục tiêu không thực hiện.", "Enter the maximum. Enter 0 to abstain."), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(Res.string.habit_goal), style = MaterialTheme.typography.titleMedium)
+                    Column(Modifier.bringIntoViewRequester(goalField)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedTextField(state.goalInput, model::onGoalInputChange, label = { Text(stringResource(Res.string.habit_quantity)) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f).focusRequester(goalFocus),
+                                isError = state.goalError != null, singleLine = true, shape = MaterialTheme.shapes.medium)
+                            OutlinedTextField(state.goalUnit, model::onGoalUnitChange, label = { Text(stringResource(Res.string.habit_unit)) }, modifier = Modifier.weight(1f), singleLine = true, shape = MaterialTheme.shapes.medium)
+                        }
+                        state.goalError?.let {
+                            val error = if (state.habitType == HabitType.QUIT) {
+                                habitExtra("Nhập số nguyên từ 0 trở lên.", "Enter a whole number of zero or more.")
+                            } else localizedHabitError(it)
+                            Text(error, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    OutlinedTextField(
+                        state.quickStep, model::setQuickStep, singleLine = true, shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(habitExtra("Bước cộng nhanh", "Quick increment")) },
+                        supportingText = { Text(habitExtra("Từ 1 đến 100.000 · Áp dụng trên trang chính và widget", "1–100,000 · Used on Home and widgets")) },
+                        isError = (state.quickStep.toIntOrNull() ?: 0) !in 1..100000,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    Text(stringResource(Res.string.habit_schedule), style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Hàng ngày", "Tùy chỉnh", "Ngày cụ thể").forEach { frequency ->
+                            FilterChip(state.frequency == frequency, { model.onFrequencyChange(frequency) }, { Text(frequencyLabel(frequency)) })
+                        }
+                    }
+                    if (state.frequency == "Tùy chỉnh") {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            (1..7).forEach { day ->
+                                FilterChip(day in state.selectedDays, { model.toggleDay(day) }, { Text(weekdayLabel(day)) })
+                            }
+                        }
+                    }
+                    if (state.frequency == "Ngày cụ thể") {
+                        OutlinedButton(onClick = { model.toggleDatePicker(true) }) { Text(stringResource(Res.string.habit_pick_date)) }
+                        state.specificDates.sorted().forEach { date ->
+                            InputChip(true, { model.removeSpecificDate(date) }, { Text(stringResource(Res.string.habit_remove_date, date.toString())) })
+                        }
+                    }
+                    state.scheduleError?.let {
+                        Text(localizedHabitError(it), Modifier.bringIntoViewRequester(scheduleField), color = MaterialTheme.colorScheme.error)
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = MaterialTheme.shapes.large,
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(Res.string.habit_reminder_section), style = MaterialTheme.typography.titleMedium)
+                            ReminderPermissionControl(state.reminderTime != null, model::toggleReminder)
+                            if (state.reminderTime != null) {
+                                if (state.habitType == HabitType.BUILD) Row(
+                                    Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(habitExtra("Chỉ nhắc khi còn thiếu mục tiêu", "Remind only when below target"),
+                                        Modifier.weight(1f).padding(end = 8.dp))
+                                    Switch(state.remindOnlyIfIncomplete, model::setRemindOnlyIfIncomplete)
+                                }
+                                state.extraReminderTimes.filterNot { it == state.reminderTime }.forEach { time ->
+                                    InputChip(selected = true, onClick = { model.removeReminderTime(time) }, label = {
+                                        Text(habitExtra("$time · Gỡ", "$time · Remove"))
+                                    })
+                                }
+                                TextButton(enabled = state.extraReminderTimes.size < 7, onClick = { timeTarget = "extra" }) {
+                                    Text(habitExtra("Thêm giờ nhắc", "Add reminder time"))
+                                }
+                            }
+                            ReminderPhotoControl(state.name, state.reminderPhoto, !state.isSaving, model::setReminderPhoto)
+                            OutlinedButton(onClick = { timeTarget = "reminder" }, enabled = state.reminderTime != null) { Text(stringResource(Res.string.habit_reminder_time, state.reminderTime ?: stringResource(Res.string.habit_unset))) }
+                        }
+                    }
+                    Text(stringResource(Res.string.habit_time_window), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = { timeTarget = "start" }) { Text(stringResource(Res.string.habit_start_time, state.startTime ?: stringResource(Res.string.habit_unset))) }
+                    OutlinedButton(onClick = { timeTarget = "end" }) { Text(stringResource(Res.string.habit_end_time, state.endTime ?: stringResource(Res.string.habit_unset))) }
+                    Text(stringResource(Res.string.habit_appearance), style = MaterialTheme.typography.titleMedium)
+                    OutlinedButton(onClick = { model.toggleIconPicker(true) }) { Text(stringResource(Res.string.habit_icon_label, state.icon)) }
+                    OutlinedButton(onClick = { model.toggleColorPicker(true) }) {
+                        Surface(color = Color(state.color), shape = MaterialTheme.shapes.small) { Spacer(Modifier.size(24.dp)) }
+                        Spacer(Modifier.width(8.dp)); Text(stringResource(Res.string.habit_choose_color))
+                    }
+                }
+            }
+        }
+        if (state.showDatePicker) {
+            val picker = rememberDatePickerState()
+            DatePickerDialog(onDismissRequest = { model.toggleDatePicker(false) }, confirmButton = {
+                TextButton(enabled = picker.selectedDateMillis != null, onClick = {
+                    picker.selectedDateMillis?.let { model.addSpecificDate(Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date) }
+                }) { Text(stringResource(Res.string.habit_choose)) }
+            }, dismissButton = { TextButton(onClick = { model.toggleDatePicker(false) }) { Text(stringResource(Res.string.habit_cancel)) } }) { DatePicker(picker) }
+        }
+        timeTarget?.let { target ->
+            val existing = when (target) { "start" -> state.startTime; "end" -> state.endTime; else -> state.reminderTime }
+            val parts = existing?.split(":")
+            val hour = parts?.getOrNull(0)?.toIntOrNull()?.takeIf { it in 0..23 } ?: 9
+            val minute = parts?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..59 } ?: 30
+            val picker = rememberTimePickerState(hour, minute, true)
+            AlertDialog(onDismissRequest = { timeTarget = null }, title = { Text(stringResource(Res.string.habit_choose_time)) },
+                text = { Column(Modifier.verticalScroll(rememberScrollState())) { TimeInput(picker) } }, confirmButton = {
+                    TextButton(onClick = {
+                        val time = "${picker.hour.toString().padStart(2, '0')}:${picker.minute.toString().padStart(2, '0')}"
+                        when (target) {
+                            "start" -> model.onStartTimeChange(time)
+                            "end" -> model.onEndTimeChange(time)
+                            "extra" -> model.addReminderTime(time)
+                            else -> model.onReminderTimeChange(time)
+                        }
+                        timeTarget = null
+                    }) { Text(stringResource(Res.string.habit_save_time)) }
+                }, dismissButton = {
+                    Row {
+                        if (target == "start" || target == "end") TextButton(onClick = {
+                            if (target == "start") model.onStartTimeChange(null) else model.onEndTimeChange(null)
+                            timeTarget = null
+                        }) { Text(stringResource(Res.string.habit_clear_time)) }
+                        TextButton(onClick = { timeTarget = null }) { Text(stringResource(Res.string.habit_cancel)) }
+                    }
+                })
+        }
+        if (state.showIconPicker || state.showColorPicker) {
+            AlertDialog(onDismissRequest = { model.toggleIconPicker(false); model.toggleColorPicker(false) },
+                title = { Text(if (state.showIconPicker) stringResource(Res.string.habit_choose_icon) else stringResource(Res.string.habit_choose_color)) },
+                text = { Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    if (state.showIconPicker) model.availableIcons.chunked(4).forEach { row ->
+                        Row { row.forEach { icon -> TextButton(onClick = { model.onIconChange(icon) }, modifier = Modifier.weight(1f)) { Text(icon) } } }
+                    } else model.availableColors.chunked(4).forEach { row ->
+                        Row { row.forEach { color -> IconButton(onClick = { model.onColorChange(color) }) {
+                            Surface(color = Color(color), shape = MaterialTheme.shapes.small) { Text(if (state.color == color) "✓" else " ", Modifier.padding(8.dp), color = Color.Black) }
+                        } } }
+                    }
+                } }, confirmButton = { TextButton(onClick = { model.toggleIconPicker(false); model.toggleColorPicker(false) }) { Text(stringResource(Res.string.habit_close)) } })
+        }
+    }
+}
+
+@Composable
+private fun HabitTemplates(onChoose: (String, String, Int, String, HabitType) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val books = habitExtra("Đọc sách", "Read")
+    val walk = habitExtra("Đi bộ", "Walk")
+    val water = habitExtra("Uống nước", "Drink water")
+    val sweets = habitExtra("Giảm đồ ngọt", "Limit sweets")
+    val pages = habitExtra("trang", "pages")
+    val minutes = habitExtra("phút", "minutes")
+    val servings = habitExtra("phần", "servings")
+    Box {
+        TextButton(onClick = { open = true }) { Text(habitExtra("Chọn mẫu thói quen", "Choose a template")) }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            DropdownMenuItem({ Text(books) }, onClick = { open = false; onChoose(books, "📚", 10, pages, HabitType.BUILD) })
+            DropdownMenuItem({ Text(walk) }, onClick = { open = false; onChoose(walk, "🚶", 20, minutes, HabitType.BUILD) })
+            DropdownMenuItem({ Text(water) }, onClick = { open = false; onChoose(water, "💧", 1500, "ml", HabitType.BUILD) })
+            DropdownMenuItem({ Text(sweets) }, onClick = { open = false; onChoose(sweets, "🍬", 1, servings, HabitType.QUIT) })
+        }
     }
 }

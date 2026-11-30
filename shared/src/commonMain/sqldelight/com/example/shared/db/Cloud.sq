@@ -1,0 +1,51 @@
+CREATE TABLE cloud_record (
+    remote_id TEXT NOT NULL PRIMARY KEY,
+    local_id INTEGER UNIQUE,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    mutation_id TEXT NOT NULL,
+    dirty INTEGER NOT NULL DEFAULT 1,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    conflict TEXT
+);
+CREATE INDEX cloud_pending ON cloud_record(dirty);
+CREATE TABLE cloud_config (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL);
+
+recordByLocalId:
+SELECT * FROM cloud_record WHERE local_id = ?;
+recordByRemoteId:
+SELECT * FROM cloud_record WHERE remote_id = ?;
+pendingRecords:
+SELECT * FROM cloud_record WHERE dirty = 1 AND conflict IS NULL ORDER BY remote_id LIMIT ?;
+conflictedRecords:
+SELECT * FROM cloud_record WHERE conflict IS NOT NULL;
+insertRecord:
+INSERT INTO cloud_record(remote_id, local_id, server_version, mutation_id, dirty, deleted, conflict) VALUES (?, ?, ?, ?, ?, ?, ?);
+markDirty:
+UPDATE cloud_record SET mutation_id = ?, dirty = 1, deleted = ?, conflict = NULL WHERE local_id = ?;
+acknowledge:
+UPDATE cloud_record SET server_version = ?, dirty = CASE WHEN mutation_id = ? THEN 0 ELSE dirty END WHERE remote_id = ?;
+setConflict:
+UPDATE cloud_record SET conflict = ? WHERE remote_id = ? AND mutation_id = ?;
+setRemoteState:
+UPDATE cloud_record SET local_id = ?, server_version = ?, dirty = 0, deleted = ?, conflict = NULL WHERE remote_id = ?;
+rebaseLocal:
+UPDATE cloud_record SET server_version = ?, mutation_id = ?, dirty = 1, conflict = NULL WHERE remote_id = ?;
+getConfig:
+SELECT value FROM cloud_config WHERE key = ?;
+setConfig:
+INSERT OR REPLACE INTO cloud_config(key, value) VALUES (?, ?);
+countPending:
+SELECT count(*) FROM cloud_record WHERE dirty = 1;
+countConflicts:
+SELECT count(*) FROM cloud_record WHERE conflict IS NOT NULL;
+untrackedHabits:
+SELECT h.id FROM habit_entity h LEFT JOIN cloud_record c ON c.local_id = h.id WHERE c.remote_id IS NULL;
+
+CREATE TABLE cloud_batch (id INTEGER NOT NULL PRIMARY KEY, payload TEXT NOT NULL);
+
+inFlightRequest:
+SELECT payload FROM cloud_batch WHERE id = 1;
+putRequest:
+INSERT OR REPLACE INTO cloud_batch(id, payload) VALUES (1, ?);
+clearRequest:
+DELETE FROM cloud_batch WHERE id = 1;

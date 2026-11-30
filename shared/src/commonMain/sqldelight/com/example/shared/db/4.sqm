@@ -1,0 +1,4 @@
+CREATE TABLE habit_reminder_photo (
+    habitId INTEGER NOT NULL PRIMARY KEY,
+    jpeg BLOB NOT NULL
+);

@@ -1,10 +1,13 @@
 package loli.kanna.jobtracker.presentation.habit.detail.components
 
+import loli.kanna.localization.appStringResource as stringResource
+import loli.kanna.resources.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -40,15 +43,15 @@ fun HabitHistoryLogsSection(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Nhật ký hoạt động", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(stringResource(Res.string.habit_history), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
             
             // Nút chọn ngày lọc
             IconButton(onClick = { showDatePicker = true }) {
                 Icon(
                     Icons.Default.FilterList, 
-                    contentDescription = "Lọc",
-                    tint = if (selectedDate != null) Color(0xFF24C6D0) else Color.Gray
+                    contentDescription = stringResource(Res.string.habit_filter),
+                    tint = if (selectedDate != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -57,25 +60,25 @@ fun HabitHistoryLogsSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFFF5F5F5))
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             FilterChipItem(
-                label = "Tất cả",
+                label = stringResource(Res.string.habit_all),
                 isSelected = selectedAction == LogFilterAction.ALL,
                 modifier = Modifier.weight(1f)
             ) { onActionFilterChange(LogFilterAction.ALL) }
             
             FilterChipItem(
-                label = "+ Tăng",
+                label = stringResource(Res.string.habit_plus),
                 isSelected = selectedAction == LogFilterAction.PLUS,
                 modifier = Modifier.weight(1f)
             ) { onActionFilterChange(LogFilterAction.PLUS) }
             
             FilterChipItem(
-                label = "- Giảm",
+                label = stringResource(Res.string.habit_minus),
                 isSelected = selectedAction == LogFilterAction.MINUS,
                 modifier = Modifier.weight(1f)
             ) { onActionFilterChange(LogFilterAction.MINUS) }
@@ -86,9 +89,9 @@ fun HabitHistoryLogsSection(
             InputChip(
                 selected = true,
                 onClick = { onDateFilterChange(null) },
-                label = { Text("Ngày: ${selectedDate.dayOfMonth}/${selectedDate.monthNumber}") },
+                label = { Text(stringResource(Res.string.habit_filter_date, selectedDate.dayOfMonth, selectedDate.monthNumber)) },
                 trailingIcon = { Icon(Icons.Default.Close, null, Modifier.size(16.dp)) },
-                colors = InputChipDefaults.inputChipColors(selectedContainerColor = Color(0xFF24C6D0).copy(alpha = 0.1f))
+                colors = InputChipDefaults.inputChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
             )
         }
 
@@ -97,35 +100,43 @@ fun HabitHistoryLogsSection(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Không có kết quả lọc phù hợp", color = Color.Gray, fontSize = 14.sp)
+                Text(stringResource(Res.string.habit_no_logs), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                logs.forEach { log ->
-                    LogItem(log)
+            key(selectedAction, selectedDate) {
+                // Bound the nested viewport: the surrounding detail screen scrolls vertically.
+                // All matching history remains available without composing it eagerly.
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(logs, key = { it.id }, contentType = { "habitLog" }) { log ->
+                        LogItem(log)
+                    }
                 }
             }
         }
     }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState()
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = selectedDate?.atStartOfDayIn(TimeZone.UTC)?.toEpochMilliseconds(),
+        )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = datePickerState.selectedDateMillis != null, onClick = {
                     datePickerState.selectedDateMillis?.let {
                         val date = Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date
                         onDateFilterChange(date)
                     }
                     showDatePicker = false
-                }) { Text("Lọc") }
+                }) { Text(stringResource(Res.string.habit_filter)) }
             },
             dismissButton = {
-                TextButton(onClick = { 
-                    onDateFilterChange(null)
-                    showDatePicker = false 
-                }) { Text("Xóa lọc") }
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(stringResource(Res.string.habit_cancel))
+                }
             }
         ) {
             DatePicker(state = datePickerState)
@@ -142,8 +153,8 @@ fun FilterChipItem(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (isSelected) Color.White else Color.Transparent)
+            .clip(MaterialTheme.shapes.small)
+            .background(if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent)
             .clickable { onClick() }
             .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center
@@ -152,7 +163,7 @@ fun FilterChipItem(
             text = label,
             fontSize = 12.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-            color = if (isSelected) Color(0xFF24C6D0) else Color.Gray
+            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -167,8 +178,8 @@ fun LogItem(log: HabitLog) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFFF9F9F9))
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -190,22 +201,21 @@ fun LogItem(log: HabitLog) {
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            val actionText = if (log.delta > 0) "đã tăng" else "đã giảm"
             Text(
-                text = "Bạn $actionText tiến độ lên ${log.newValue}",
+                text = stringResource(if (log.delta > 0) Res.string.habit_log_plus else Res.string.habit_log_minus, log.newValue),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium
             )
             Text(
-                text = "Cho ngày ${log.targetDate.dayOfMonth}/${log.targetDate.monthNumber}",
+                text = stringResource(Res.string.habit_log_date, log.targetDate.dayOfMonth, log.targetDate.monthNumber),
                 fontSize = 12.sp,
-                color = Color.Gray
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         Column(horizontalAlignment = Alignment.End) {
             Text(timeStr, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(dateStr, fontSize = 10.sp, color = Color.Gray)
+            Text(dateStr, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

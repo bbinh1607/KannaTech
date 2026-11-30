@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_title">Sao lưu đám mây</string>
+    <string name="cloud_back">Quay lại</string>
+    <string name="cloud_optional">Sao lưu đám mây là tùy chọn. Bạn luôn có thể dùng thư viện ngoại tuyến.</string>
+    <string name="cloud_endpoint">Địa chỉ API máy chủ</string>
+    <string name="cloud_endpoint_hint">Dùng địa chỉ API máy chủ HTTPS khi sử dụng chính thức. Mặc định phát triển trên giả lập Android: http://10.0.2.2:8000/api/v1</string>
+    <string name="cloud_email">Email</string>
+    <string name="cloud_password">Mật khẩu</string>
+    <string name="cloud_name">Tên</string>
+    <string name="cloud_login">Đăng nhập để sao lưu</string>
+    <string name="cloud_register">Tạo tài khoản đám mây</string>
+    <string name="cloud_switch_login">Đã có tài khoản? Đăng nhập</string>
+    <string name="cloud_switch_register">Tạo tài khoản để sao lưu đám mây</string>
+    <string name="cloud_server">Máy chủ: %1$s</string>
+    <string name="cloud_counts">Đang chờ: %1$d · Xung đột: %2$d</string>
+    <string name="cloud_binding">Thư viện này được gắn với một tài khoản đám mây để ngăn tải dữ liệu lên tài khoản khác.</string>
+    <string name="cloud_sync">Đồng bộ ngay</string>
+    <string name="cloud_logout">Đăng xuất và giữ dữ liệu trên máy</string>
+    <string name="cloud_logout_hint">Đăng xuất vẫn giữ dữ liệu để dùng ngoại tuyến và không xóa liên kết tài khoản của thư viện.</string>
+    <string name="cloud_continue_offline">Tiếp tục ngoại tuyến</string>
+    <string name="cloud_conflict_explanation">Bản chụp dữ liệu trên máy và đám mây khác nhau. Không tự động ghi đè âm thầm. Chọn bản chụp cho tất cả xung đột rồi xác nhận.</string>
+    <string name="cloud_keep_local">Dùng bản trên máy cho mọi xung đột</string>
+    <string name="cloud_keep_remote">Dùng bản đám mây cho mọi xung đột</string>
+    <string name="cloud_confirm_local">Giải quyết mọi xung đột bằng bản chụp trên máy. Dữ liệu đám mây bị xung đột sẽ được thay bằng bản trên máy khi đồng bộ. Tiếp tục?</string>
+    <string name="cloud_confirm_remote">Giải quyết mọi xung đột bằng bản chụp đám mây. Dữ liệu trên máy bị xung đột sẽ được thay bằng bản đám mây. Tiếp tục?</string>
+    <string name="cloud_confirm">Xác nhận lựa chọn</string>
+    <string name="cloud_cancel">Hủy</string>
+    <string name="cloud_phase_local">Chỉ trên máy · Sao lưu đám mây là tùy chọn</string>
+    <string name="cloud_phase_ready">Đám mây sẵn sàng</string>
+    <string name="cloud_phase_queued">Đã lưu trên máy · Đang chờ đồng bộ</string>
+    <string name="cloud_phase_synced">Đã đồng bộ</string>
+    <string name="cloud_phase_syncing">Đang đồng bộ…</string>
+    <string name="cloud_phase_offline">Ngoại tuyến · Vẫn dùng được dữ liệu trên máy</string>
+    <string name="cloud_phase_auth">Đăng nhập lại để tiếp tục sao lưu</string>
+    <string name="cloud_phase_error">Sao lưu đám mây cần được kiểm tra</string>
+    <string name="cloud_phase_conflict">Chọn bản chụp để giải quyết xung đột</string>
+    <string name="cloud_error_auth">Đăng nhập thất bại hoặc phiên đã hết hạn. Kiểm tra thông tin và đăng nhập lại.</string>
+    <string name="cloud_error_endpoint">Địa chỉ máy chủ không hợp lệ hoặc không được hỗ trợ. Kiểm tra URL API và dùng HTTPS khi sử dụng chính thức.</string>
+    <string name="cloud_error_network">Không kết nối được máy chủ. Dữ liệu trên máy vẫn dùng được; hãy thử lại khi có mạng.</string>
+    <string name="cloud_error_bound">Thư viện này thuộc tài khoản đám mây khác. Hãy đăng nhập bằng tài khoản gốc. Không thể tải thư viện lên tài khoản khác; dữ liệu vẫn dùng được ngoại tuyến.</string>
+    <string name="cloud_error_server">Chưa thể hoàn tất thao tác đám mây. Vui lòng thử lại.</string>
+    <string name="cloud_error_validation">Kiểm tra địa chỉ máy chủ, email, mật khẩu và tên đăng ký rồi thử lại.</string>
+</resources>

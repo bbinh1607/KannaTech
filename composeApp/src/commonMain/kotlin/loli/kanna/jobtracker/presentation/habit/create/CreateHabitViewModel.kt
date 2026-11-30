@@ -9,15 +9,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 
-class CreateHabitViewModel(
+internal data class CreateHabitInput(
+    val habitId: Int?,
+    val copyFrom: Int?,
+    val copySuffix: String,
+)
+
+class CreateHabitViewModel internal constructor(
     private val repository: HabitRepository,
-    private val habitId: Int? = null,
+    input: CreateHabitInput,
 ) : ScreenModel {
+    private val habitId = input.habitId
+    private val copyFrom = input.copyFrom
+    private val copySuffix = input.copySuffix
     private val _state = MutableStateFlow(CreateHabitState())
     val state = _state.asStateFlow()
 
@@ -33,50 +39,71 @@ class CreateHabitViewModel(
     )
 
     init {
-        if (habitId != null) {
-            loadHabitForEdit(habitId)
-        }
+        (habitId ?: copyFrom)?.let(::loadHabitForEdit)
     }
 
     private fun loadHabitForEdit(id: Int) {
+        _state.update { it.copy(isLoading = true, loadFailed = false, saveError = null) }
         screenModelScope.launch {
-            repository.getHabitById(id)?.let { habit ->
-                _state.update {
-                    it.copy(
-                        name = habit.name,
-                        icon = habit.icon,
-                        color = habit.color,
-                        goalValue = habit.goalValue,
-                        goalUnit = habit.goalUnit,
-                        frequency = habit.frequency,
-                        selectedDays = if (habit.frequency == "Tùy chỉnh") {
-                            habit.repeatDays?.split(",")?.mapNotNull { day -> day.toIntOrNull() }?.toSet() ?: setOf(1, 2, 3, 4, 5, 6, 7)
-                        } else {
-                            setOf(1, 2, 3, 4, 5, 6, 7)
-                        },
-                        specificDates = if (habit.frequency == "Ngày cụ thể") {
-                            habit.repeatDays?.split(",")?.mapNotNull { dateStr ->
-                                try {
-                                    LocalDate.parse(dateStr)
-                                } catch (e: Exception) {
-                                    null
-                                }
-                            }?.toSet() ?: emptySet()
-                        } else {
-                            emptySet()
-                        },
-                        reminderTime = habit.reminderTime,
-                        startTime = habit.startTime,
-                        endTime = habit.endTime,
-                        habitType = habit.habitType,
-                    )
+            try {
+                val habit = repository.getHabitById(id) ?: error("Habit not found")
+                val photo = repository.getReminderPhoto(id)
+                habit.let { habit ->
+                    _state.update {
+                        it.copy(
+                            name = habit.name + if (copyFrom != null) copySuffix else "",
+                            icon = habit.icon,
+                            color = habit.color,
+                            goalValue = habit.goalValue,
+                            goalInput = habit.goalValue.toString(),
+                            goalUnit = habit.goalUnit,
+                            frequency = habit.frequency,
+                            selectedDays = if (habit.frequency == "Tùy chỉnh") {
+                                habit.repeatDays?.split(",")?.mapNotNull { day -> day.toIntOrNull() }?.toSet() ?: setOf(1, 2, 3, 4, 5, 6, 7)
+                            } else {
+                                setOf(1, 2, 3, 4, 5, 6, 7)
+                            },
+                            specificDates = if (habit.frequency == "Ngày cụ thể") {
+                                habit.repeatDays?.split(",")?.mapNotNull { dateStr ->
+                                    try {
+                                        LocalDate.parse(dateStr)
+                                    } catch (e: Exception) {
+                                        null
+                                    }
+                                }?.toSet() ?: emptySet()
+                            } else {
+                                emptySet()
+                            },
+                            reminderTime = habit.reminderTime,
+                            reminderPhoto = photo,
+                            quickStep = habit.plan.quickStep.toString(),
+                            remindOnlyIfIncomplete = habit.plan.remindOnlyIfIncomplete,
+                            extraReminderTimes = habit.plan.extraReminderTimes,
+                            duplicateGroup = if (copyFrom != null) habit.plan.group else "",
+                            duplicateGoals = if (copyFrom != null) habit.plan.goals else emptyMap(),
+                            startTime = habit.startTime,
+                            endTime = habit.endTime,
+                            habitType = habit.habitType,
+                        )
+                    }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(loadFailed = true, saveError = "Không tải được thói quen. Hãy quay lại và thử lại.") }
+            } finally {
+                _state.update { it.copy(isLoading = false) }
             }
         }
     }
 
+    fun retryLoading() {
+        val id = habitId ?: copyFrom ?: return
+        if (!_state.value.isLoading) loadHabitForEdit(id)
+    }
+
     fun onNameChange(name: String) {
-        _state.update { it.copy(name = name) }
+        _state.update { it.copy(name = name, nameError = null) }
     }
 
     fun onIconChange(icon: String) {
@@ -87,8 +114,8 @@ class CreateHabitViewModel(
         _state.update { it.copy(color = color, showColorPicker = false) }
     }
 
-    fun onGoalValueChange(value: Int) {
-        _state.update { it.copy(goalValue = value.coerceAtLeast(1)) }
+    fun onGoalInputChange(value: String) {
+        _state.update { it.copy(goalInput = value, goalValue = value.toIntOrNull() ?: 0, goalError = null) }
     }
 
     fun onGoalUnitChange(unit: String) {
@@ -119,6 +146,7 @@ class CreateHabitViewModel(
         _state.update {
             it.copy(
                 frequency = frequency,
+                scheduleError = null,
                 selectedDays = if (frequency == "Hàng ngày") setOf(1, 2, 3, 4, 5, 6, 7) else it.selectedDays,
             )
         }
@@ -140,6 +168,7 @@ class CreateHabitViewModel(
         _state.update {
             it.copy(
                 specificDates = it.specificDates + date,
+                scheduleError = null,
                 frequency = "Ngày cụ thể",
                 showDatePicker = false,
             )
@@ -147,7 +176,7 @@ class CreateHabitViewModel(
     }
 
     fun removeSpecificDate(date: LocalDate) {
-        _state.update { it.copy(specificDates = it.specificDates - date) }
+        _state.update { it.copy(specificDates = it.specificDates - date, scheduleError = null) }
     }
 
     fun onReminderTimeChange(time: String) {
@@ -155,20 +184,64 @@ class CreateHabitViewModel(
     }
 
     fun onHabitTypeChange(type: HabitType) {
-        _state.update { it.copy(habitType = type) }
+        _state.update {
+            if (type == HabitType.BUILD && it.goalInput == "0") it.copy(habitType = type, goalValue = 1, goalInput = "1")
+            else it.copy(habitType = type, goalError = null)
+        }
     }
 
+    fun applyTemplate(name: String, icon: String, goal: Int, unit: String, type: HabitType) {
+        _state.update { it.copy(name = name, icon = icon, goalValue = goal, goalInput = goal.toString(),
+            goalUnit = unit, habitType = type, nameError = null, goalError = null) }
+    }
+
+    fun setQuickStep(value: String) { _state.update { it.copy(quickStep = value.filter(Char::isDigit).take(6)) } }
+
+    fun setRemindOnlyIfIncomplete(value: Boolean) { _state.update { it.copy(remindOnlyIfIncomplete = value) } }
+
+    fun addReminderTime(value: String) {
+        _state.update { current ->
+            if (current.extraReminderTimes.size >= 7 || value == current.reminderTime) current
+            else current.copy(extraReminderTimes = (current.extraReminderTimes + value).distinct().sorted())
+        }
+    }
+
+    fun removeReminderTime(value: String) {
+        _state.update { it.copy(extraReminderTimes = it.extraReminderTimes - value) }
+    }
+
+    private var photoEdited = false
+
+    fun setReminderPhoto(bytes: ByteArray?) {
+        photoEdited = true
+        _state.update { it.copy(reminderPhoto = bytes) }
+    }
+
+    private var lastReminderTime = "09:30"
+
     fun toggleReminder(enabled: Boolean) {
-        _state.update { it.copy(reminderTime = if (enabled) "09:30" else null) }
+        _state.value.reminderTime?.let { lastReminderTime = it }
+        _state.update { it.copy(reminderTime = if (enabled) lastReminderTime else null) }
     }
 
     fun saveHabit() {
         val currentState = _state.value
-        if (currentState.name.isBlank()) return
+        if (currentState.isSaving || currentState.isSaved || currentState.isLoading || currentState.loadFailed) return
+        val quickStep = currentState.quickStep.toIntOrNull()?.takeIf { it in 1..100000 } ?: return
+        val nameError = if (currentState.name.isBlank()) "Nhập tên thói quen" else null
+        val minimum = if (currentState.habitType == HabitType.QUIT) 0 else 1
+        val goalError = if ((currentState.goalInput.toIntOrNull() ?: -1) < minimum) "Mục tiêu phải là số nguyên lớn hơn 0" else null
+        val scheduleError = when {
+            currentState.frequency == "Tùy chỉnh" && currentState.selectedDays.isEmpty() -> "Chọn ít nhất một thứ"
+            currentState.frequency == "Ngày cụ thể" && currentState.specificDates.isEmpty() -> "Chọn ít nhất một ngày"
+            else -> null
+        }
+        _state.update { it.copy(nameError = nameError, goalError = goalError, scheduleError = scheduleError) }
+        if (nameError != null || goalError != null || scheduleError != null) return
+        val photoEdit = if (photoEdited || copyFrom != null) com.example.shared.domain.repository.ReminderPhotoEdit(currentState.reminderPhoto) else null
+        _state.update { it.copy(isSaving = true, saveError = null) }
 
         screenModelScope.launch {
-            _state.update { it.copy(isSaving = true) }
-
             val repeatDaysValue =
                 when (currentState.frequency) {
                     "Hàng ngày" -> null
@@ -180,11 +253,11 @@ class CreateHabitViewModel(
             val habit =
                 Habit(
                     id = habitId ?: 0,
-                    name = currentState.name,
+                    name = currentState.name.trim(),
                     icon = currentState.icon,
                     color = currentState.color,
                     goalValue = currentState.goalValue,
-                    goalUnit = currentState.goalUnit,
+                    goalUnit = currentState.goalUnit.trim(),
                     frequency = currentState.frequency,
                     repeatDays = repeatDaysValue,
                     reminderTime = currentState.reminderTime,
@@ -193,8 +266,24 @@ class CreateHabitViewModel(
                     habitType = currentState.habitType,
                     createdAt = kotlin.time.Clock.System.now(),
                 )
-            repository.upsertHabit(habit)
-            _state.update { it.copy(isSaving = false, isSaved = true) }
+            try {
+                repository.upsertHabit(habit, photoEdit) { plan ->
+                    plan.copy(
+                        group = if (copyFrom != null) currentState.duplicateGroup else plan.group,
+                        goals = if (copyFrom != null) currentState.duplicateGoals.filterValues { goal ->
+                            habit.habitType == HabitType.BUILD && goal.value > 0 || habit.habitType == HabitType.QUIT && !goal.weekly
+                        } else plan.goals,
+                        quickStep = quickStep,
+                        remindOnlyIfIncomplete = currentState.remindOnlyIfIncomplete,
+                        extraReminderTimes = currentState.extraReminderTimes.filterNot { it == currentState.reminderTime },
+                    )
+                }
+                _state.update { it.copy(isSaving = false, isSaved = true) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(isSaving = false, saveError = "Chưa lưu được. Vui lòng thử lại.") }
+            }
         }
     }
 }

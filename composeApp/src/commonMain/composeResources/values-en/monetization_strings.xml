@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="monetization_wake_title">Wake reminder</string>
+    <string name="monetization_wake_toggle">Show today’s tasks when a reminder is due</string>
+    <string name="monetization_wake_explanation">Off by default. Enabling this may show task names over the lock screen. Your PIN or biometric lock stays active. No ads appear there.</string>
+    <string name="monetization_fullscreen_allowed">Full-screen permission: allowed</string>
+    <string name="monetization_fullscreen_denied">Full-screen permission: unavailable or denied; normal notifications are used.</string>
+    <string name="monetization_notifications_allowed">Reminder notifications: allowed</string>
+    <string name="monetization_notifications_blocked">Reminder notifications: blocked. Enable notifications in Android settings.</string>
+    <string name="monetization_open_permission_settings">Open Android permission settings</string>
+    <string name="monetization_settings_unavailable">Open this app’s notification settings from Android Settings.</string>
+    <string name="monetization_today_title">Today’s reminders</string>
+    <string name="monetization_today_hint">Small steps count. Your device lock stays protected.</string>
+    <string name="monetization_save_error">Could not save this change. Please try again.</string>
+    <string name="monetization_load_error">Could not load today’s tasks.</string>
+    <string name="monetization_retry">Retry</string>
+    <string name="monetization_empty_today">No tasks scheduled today.</string>
+    <string name="monetization_close">Close</string>
+    <string name="monetization_progress">%1$d/%2$d %3$s</string>
+    <string name="monetization_privacy_choices">Ad privacy choices</string>
+    <string name="monetization_privacy_error">Privacy choices unavailable. Please try again.</string>
+</resources>

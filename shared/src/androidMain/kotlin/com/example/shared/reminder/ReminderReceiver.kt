@@ -1,96 +1,134 @@
 package com.example.shared.reminder
 
-import android.app.NotificationChannel
+import android.graphics.BitmapFactory
+import com.example.shared.db.AppDatabase
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
-import androidx.core.app.NotificationCompat
+import com.example.shared.domain.model.Habit
+import com.example.shared.domain.model.HabitType
+import com.example.shared.domain.model.goalOn
+import com.example.shared.domain.model.remainingReminderTarget
+import kotlinx.datetime.LocalDate
+import com.example.shared.domain.model.isScheduledOn
+import com.example.shared.domain.repository.HabitRepository
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
+import com.example.shared.domain.reminder.ReminderManager
+import com.russhwolf.settings.Settings
+import kotlinx.coroutines.*
+import org.koin.core.context.GlobalContext
 
 class ReminderReceiver : BroadcastReceiver() {
-    override fun onReceive(
-        context: Context,
-        intent: Intent,
-    ) {
-        val habitId = intent.getIntOfExtra("HABIT_ID", 0)
-        val habitName = intent.getStringExtra("HABIT_NAME") ?: "Thói quen"
-        val habitIcon = intent.getStringExtra("HABIT_ICON") ?: "⏰"
-
-        // LOG 1: Nhận được tín hiệu từ báo thức
-        Log.d("ReminderLog", ">>> 1. ĐÃ NHẬN TÍN HIỆU BÁO THỨC cho thói quen: $habitName (ID: $habitId)")
-        
-        showNotification(context, habitId, habitName, habitIcon)
+    override fun onReceive(context: Context, intent: Intent) {
+        val result = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val manager = GlobalContext.get().get<ReminderManager>() as AndroidReminderManager
+                val id = intent.getIntExtra("HABIT_ID", 0)
+                val date = intent.getStringExtra("DAY")
+                when (intent.action) {
+                    "kanna.SNOOZE_10", "kanna.SNOOZE_60" -> if (date != null) {
+                        manager.snooze(id, date, if (intent.action == "kanna.SNOOZE_10") 10 else 60)
+                    }
+                    "kanna.SNOOZE_DELIVER" -> manager.deliverSnooze(id, date) { showNotification(context, it) }
+                    "kanna.COMPLETE" -> {
+                        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+                        val repository = GlobalContext.get().get<HabitRepository>()
+                        val habit = repository.getHabitById(id)
+                        if (date == today.toString() && habit?.habitType == HabitType.BUILD &&
+                            habit.goalOn(today).let { !it.weekly && it.value == 1 } && habit.isScheduledOn(today)) {
+                            repository.meetBuildGoal(id, today)
+                            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(id)
+                        }
+                    }
+                    else -> manager.deliver(id, intent.getStringExtra("GENERATION")) { showNotification(context, it) }
+                }
+            } catch (e: Exception) {
+                Log.e("HabitReminder", "Reminder delivery failed", e)
+            } finally { result.finish(); coroutineContext.cancel() }
+        }
     }
 
-    private fun showNotification(
-        context: Context,
-        id: Int,
-        name: String,
-        icon: String,
-    ) {
-        val channelId = "habit_reminder_channel"
-        val notificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-        // LOG 2: Kiểm tra quyền thông báo
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val hasPermission = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            Log.d("ReminderLog", ">>> 2. KIỂM TRA QUYỀN THÔNG BÁO: ${if (hasPermission) "ĐÃ CÓ QUYỀN" else "BỊ CHẶN QUYỀN"}")
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel =
-                NotificationChannel(
-                    channelId,
-                    "Nhắc nhở thói quen",
-                    NotificationManager.IMPORTANCE_HIGH,
-                )
-            notificationManager.createNotificationChannel(channel)
-            Log.d("ReminderLog", ">>> 3. ĐÃ TẠO/CẬP NHẬT CHANNEL THÔNG BÁO")
-        }
-
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        val pendingIntent =
-            if (launchIntent != null) {
-                PendingIntent.getActivity(
-                    context,
-                    id,
-                    launchIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
+    private fun showNotification(context: Context, habit: Habit) {
+        // An explicit app selection wins over the device locale during background delivery.
+        val languageOverride = GlobalContext.getOrNull()?.getOrNull<Settings>()?.getStringOrNull("app.language")
+        val language = languageOverride?.takeIf { it == "vi" || it == "en" }
+            ?: context.resources.configuration.locales.get(0)?.language
+        val vietnamese = language == "vi"
+        val channelName = if (vietnamese) "Nhắc nhở thói quen" else "Habit reminders"
+        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val goals = habit.goalOn(today)
+        val database = GlobalContext.get().get<AppDatabase>()
+        val remaining = if (habit.habitType == HabitType.BUILD && habit.plan.remindOnlyIfIncomplete && habit.isScheduledOn(today)) {
+            val id = habit.id.toLong()
+            val queries = database.habitQueries
+            val records = if (goals.weekly) {
+                queries.getCompletionHistoryForHabit(id).executeAsList().associate {
+                    LocalDate.parse(it.completedDate) to it.progressValue.toInt()
+                }
             } else {
-                null
+                val value = queries.getCompletionForHabitByDate(id, today.toString()).executeAsOneOrNull()?.progressValue?.toInt()
+                if (value == null) emptyMap() else mapOf(today to value)
             }
-
-        val notificationBuilder =
-            NotificationCompat
-                .Builder(context, channelId)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("$icon $name")
-                .setContentText("Đã đến lúc thực hiện thói quen: $name")
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_REMINDER)
-                .setAutoCancel(true)
-                .setDefaults(NotificationCompat.DEFAULT_ALL)
-
-        pendingIntent?.let {
-            notificationBuilder.setContentIntent(it)
+            habit.remainingReminderTarget(today, records)
+        } else null
+        if (remaining == 0) return
+        val normalBody = if (vietnamese) "Đã đến lúc thực hiện thói quen: ${habit.name}"
+            else "Time for your habit: ${habit.name}"
+        val unit = if (goals.countSessions) if (vietnamese) "buổi" else "sessions" else habit.goalUnit
+        val body = if (remaining == null) normalBody else if (vietnamese) "Còn $remaining $unit" else "$remaining $unit left"
+        val manager = HabitReminderNotification.managerIfEnabled(context, channelName) ?: return
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val pending = launch?.let { PendingIntent.getActivity(context, habit.id, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
+        val image = runCatching {
+            database.reminderPhotoQueries.getPhoto(habit.id.toLong())
+                .executeAsOneOrNull()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        }.getOrNull()
+        val builder = HabitReminderNotification.builder(context, "${habit.icon} ${habit.name}", body, image)
+            .setContentIntent(pending)
+        val day = today.toString()
+        fun action(name: String, title: String) {
+            val action = Intent(context, ReminderReceiver::class.java).setAction(name)
+                .setData(android.net.Uri.parse("kanna://reminder/${habit.id}/$day"))
+                .putExtra("HABIT_ID", habit.id).putExtra("DAY", day)
+            val request = PendingIntent.getBroadcast(context, habit.id, action,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            builder.addAction(0, title, request)
         }
-
-        // LOG 4: Lệnh cuối cùng gửi thông báo lên Android
+        action("kanna.SNOOZE_10", if (vietnamese) "Sau 10 phút" else "In 10 min")
+        action("kanna.SNOOZE_60", if (vietnamese) "Sau 1 giờ" else "In 1 hour")
+        if (habit.habitType == HabitType.BUILD && habit.goalOn(today).let { !it.weekly && it.value == 1 }) {
+            action("kanna.COMPLETE", if (vietnamese) "Hoàn thành" else "Complete")
+        }
+        // Shared cannot depend on androidApp/composeApp. Keep this preference/action contract
+        // aligned with WakeReminderPreferences and LockScreenActivity.ACTION_WAKE_REMINDER.
+        val wakeEnabled = context.getSharedPreferences("kanna_wake_reminder", Context.MODE_PRIVATE)
+            .getBoolean("wake_reminder_enabled", false)
+        val fullScreenAllowed = context.checkSelfPermission(android.Manifest.permission.USE_FULL_SCREEN_INTENT) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            (android.os.Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent())
+        if (wakeEnabled && fullScreenAllowed) {
+            val wakeIntent = Intent("loli.kanna.action.WAKE_REMINDER")
+                .setClassName(context.packageName, "loli.kanna.LockScreenActivity")
+                .putExtra("HABIT_ID", habit.id)
+                .putExtra("WAKE_DELIVERED_AT", System.currentTimeMillis())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val wakePending = PendingIntent.getActivity(context, habit.id, wakeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            builder.setFullScreenIntent(wakePending, true)
+        }
         try {
-            notificationManager.notify(id, notificationBuilder.build())
-            Log.d("ReminderLog", ">>> 4. ĐÃ GỬI LỆNH NOTIFY THÀNH CÔNG lên hệ thống (ID: $id)")
-        } catch (e: Exception) {
-            Log.e("ReminderLog", ">>> LỖI KHI GỬI THÔNG BÁO: ${e.message}")
+            manager.notify(habit.id, builder.build())
+        } catch (e: SecurityException) {
+            // Permission may change between the check and notify. Retry once as a plain reminder.
+            builder.setFullScreenIntent(null, false)
+            try { manager.notify(habit.id, builder.build()) }
+            catch (denied: SecurityException) { Log.w("HabitReminder", "Notifications denied", denied) }
         }
     }
 }
-
-fun Intent.getIntOfExtra(
-    name: String,
-    defaultValue: Int,
-): Int = if (hasExtra(name)) getIntExtra(name, defaultValue) else defaultValue

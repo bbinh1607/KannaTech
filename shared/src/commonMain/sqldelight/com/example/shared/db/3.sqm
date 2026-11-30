@@ -1,0 +1,1 @@
+ALTER TABLE habit_entity ADD COLUMN plan_json TEXT;

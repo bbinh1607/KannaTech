@@ -10,6 +10,7 @@ plugins {
 
 kotlin {
     androidLibrary {
+        androidResources { enable = true }
         namespace = "loli.kanna"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
@@ -33,12 +34,15 @@ kotlin {
 
     sourceSets {
         androidMain.dependencies {
+            implementation(libs.google.mobile.ads)
+            implementation(libs.google.ump)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.activity.compose)
             implementation(libs.compose.uiTooling)
             implementation(libs.ktor.client.okhttp)
         }
         commonMain.dependencies {
+            implementation(libs.multiplatform.settings)
             implementation(project(":shared"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

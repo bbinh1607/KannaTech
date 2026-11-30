@@ -1,6 +1,9 @@
 package loli.kanna.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -9,10 +12,10 @@ import com.example.compose.*
 
 private val lightScheme =
     lightColorScheme(
-        primary = primaryLight,
-        onPrimary = onPrimaryLight,
-        primaryContainer = primaryContainerLight,
-        onPrimaryContainer = onPrimaryContainerLight,
+        primary = androidx.compose.ui.graphics.Color(0xFF006A70),
+        onPrimary = androidx.compose.ui.graphics.Color.White,
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFF98F1F5),
+        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF002022),
         secondary = secondaryLight,
         onSecondary = onSecondaryLight,
         secondaryContainer = secondaryContainerLight,
@@ -48,10 +51,10 @@ private val lightScheme =
 
 private val darkScheme =
     darkColorScheme(
-        primary = primaryDark,
-        onPrimary = onPrimaryDark,
-        primaryContainer = primaryContainerDark,
-        onPrimaryContainer = onPrimaryContainerDark,
+        primary = androidx.compose.ui.graphics.Color(0xFF74D6DC),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFF00363A),
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFF004F54),
+        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF98F1F5),
         secondary = secondaryDark,
         onSecondary = onSecondaryDark,
         secondaryContainer = secondaryContainerDark,
@@ -85,6 +88,14 @@ private val darkScheme =
         surfaceContainerHighest = surfaceContainerHighestDark,
     )
 
+private val kannaShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp),
+)
+
 @Composable
 fun AppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -95,6 +106,7 @@ fun AppTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = getTypography(),
+        shapes = kannaShapes,
         content = content,
     )
 }

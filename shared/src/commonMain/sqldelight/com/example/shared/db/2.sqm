@@ -1,0 +1,3 @@
+ALTER TABLE habit_entity ADD COLUMN pauseFrom TEXT;
+ALTER TABLE habit_entity ADD COLUMN pauseUntil TEXT;
+ALTER TABLE habit_entity ADD COLUMN archivedFrom TEXT;

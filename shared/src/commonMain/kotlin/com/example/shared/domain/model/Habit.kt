@@ -16,7 +16,11 @@ data class Habit(
     val startTime: String? = null,
     val endTime: String? = null,
     val habitType: HabitType = HabitType.BUILD,
-    val createdAt: Instant
+    val createdAt: Instant,
+    val pauseFrom: String? = null,
+    val pauseUntil: String? = null,
+    val archivedFrom: String? = null,
+    val plan: HabitPlan = HabitPlan()
 )
 
 enum class HabitType {
@@ -27,5 +31,19 @@ data class HabitItem(
     val habit: Habit,
     val isCompleted: Boolean,
     val progress: Int,
-    val date: LocalDate? = null
+    val date: LocalDate? = null,
+    val recorded: Boolean = true,
+    val progressEdit: HabitProgressEdit? = null,
+    val weeklyTotal: Int = 0
 )
+
+/** QUIT uses an inclusive limit and a recorded check-in, even when the value is zero. */
+fun Habit.meetsGoal(value: Int?): Boolean = value != null && when (habitType) {
+    HabitType.BUILD -> value >= goalValue
+    HabitType.QUIT -> value <= goalValue
+}
+
+fun Habit.isPausedOn(date: LocalDate): Boolean =
+    pauseFrom != null && pauseUntil != null && date.toString() in pauseFrom..pauseUntil
+
+data class HabitProgressEdit(val previous: Int?, val logId: Long)

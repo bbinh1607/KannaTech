@@ -1,0 +1,13 @@
+CREATE TABLE habit_reminder_photo (
+    habitId INTEGER NOT NULL PRIMARY KEY,
+    jpeg BLOB NOT NULL
+);
+
+getPhoto:
+SELECT jpeg FROM habit_reminder_photo WHERE habitId = ?;
+
+putPhoto:
+INSERT OR REPLACE INTO habit_reminder_photo (habitId, jpeg) VALUES (?, ?);
+
+deletePhoto:
+DELETE FROM habit_reminder_photo WHERE habitId = ?;

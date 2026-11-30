@@ -23,6 +23,8 @@ import com.example.shared.domain.usecase.token.ClearTokenUseCase
 import com.example.shared.domain.usecase.token.GetAccessTokenUseCase
 import com.russhwolf.settings.Settings
 import org.koin.dsl.module
+import com.example.shared.cloud.*
+import com.example.shared.data.dataSource.remote.provideHttpClientEngine
 
 val dataModule =
     module {
@@ -48,7 +50,11 @@ val dataModule =
         single { createDatabase(get()) }
         
         // Habit Repository
-        single<HabitRepository> { HabitRepositoryImpl(get(), get()) }
+        single { LocalCloudStore(get()) }
+        single { com.example.shared.cloud.HabitBackup(get(), get(), get()) }
+        single { CloudApi(provideHttpClientEngine()) }
+        single { CloudSyncService(get(), get(), get(), get(), get(), get(), get()) }
+        single<HabitRepository> { HabitRepositoryImpl(get(), get(), get()) }
 
         factory { AuthLoginUseCase(get()) }
         factory { AuthRegisterUseCase(get()) }

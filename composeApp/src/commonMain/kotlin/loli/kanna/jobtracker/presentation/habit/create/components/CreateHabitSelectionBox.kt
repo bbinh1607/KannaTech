@@ -1,9 +1,9 @@
 package loli.kanna.jobtracker.presentation.habit.create.components
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,7 +25,7 @@ fun CreateHabitSelectionBox(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(Color(0xFFF9F9F9))
             .clickable { onClick() }
             .padding(12.dp),
@@ -35,7 +35,7 @@ fun CreateHabitSelectionBox(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(MaterialTheme.shapes.small)
                     .background(Color.White),
                 contentAlignment = Alignment.Center
             ) {
@@ -45,7 +45,7 @@ fun CreateHabitSelectionBox(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(MaterialTheme.shapes.small)
                     .background(color)
             )
         }

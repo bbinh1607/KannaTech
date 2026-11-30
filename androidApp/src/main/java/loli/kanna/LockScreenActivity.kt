@@ -1,199 +1,102 @@
-package loli.kanna
+﻿package loli.kanna
 
-import android.app.KeyguardManager
-import android.content.Context
-import android.os.Build
 import android.os.Bundle
-import android.view.WindowManager
+import android.os.Handler
+import android.os.Looper
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.shared.domain.model.HabitItem
-import com.example.shared.domain.repository.HabitRepository
-import kotlinx.coroutines.flow.first
+import androidx.lifecycle.lifecycleScope
+import com.example.shared.domain.model.isScheduledOn
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import loli.kanna.ui.theme.AppTheme
+import loli.kanna.localization.AppLanguageProvider
+import com.example.shared.domain.repository.HabitRepository
+import loli.kanna.monetization.WakeReminderPreferences
+import loli.kanna.reminderui.WakeReminderTaskContent
 import org.koin.android.ext.android.inject
 
+/** A notification destination, never a screen-on receiver destination. No ads. */
 class LockScreenActivity : ComponentActivity() {
-    private val habitRepository: HabitRepository by inject()
+    private val repository: HabitRepository by inject()
+    private val handler = Handler(Looper.getMainLooper())
+    private val timeout = Runnable { finish() }
+    private var validation: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Đảm bảo Activity hiển thị đè lên màn hình khóa
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
+        // Ignore legacy screen-on/service launches. Only the opt-in notification supplies this action.
+        if (!isAllowedLaunch(intent)) {
+            finish()
+            return
         }
-
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD,
-        )
-
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+        // Keep the system credential lock intact; no dismissKeyguard or KEEP_SCREEN_ON flags.
+        validateHabit(intent)
+        scheduleTimeout(intent)
         setContent {
-            MaterialTheme {
-                LockScreenContent(habitRepository) {
-                    finish()
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun LockScreenContent(
-    repository: HabitRepository,
-    onClose: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    var habits by remember { mutableStateOf<List<HabitItem>>(emptyList()) }
-
-    // Sử dụng đường dẫn tuyệt đối để tránh lỗi unresolved 'System'
-    val today =
-        kotlin.time.Clock.System
-            .now()
-            .toLocalDateTime(TimeZone.currentSystemDefault())
-            .date
-
-    LaunchedEffect(Unit) {
-        try {
-            habits = repository.getAllHabitItems(today).first()
-        } catch (e: Exception) {
-            e.printStackTrace()
+            AppLanguageProvider { AppTheme {
+                WakeReminderTaskContent(repository = repository, onClose = { finish() })
+            } }
         }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Color.Black.copy(alpha = 0.98f), // Tăng độ đậm để che màn hình dưới
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = "Kanna - Thói quen",
-                color = Color(0xFF24C6D0),
-                fontSize = 28.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.padding(top = 60.dp, bottom = 8.dp),
-            )
+    override fun onResume() {
+        super.onResume()
+        if (!isAllowedLaunch(intent)) finish()
+    }
 
-            Text(
-                text = "Đừng quên mục tiêu của bạn hôm nay!",
-                color = Color.LightGray,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(bottom = 32.dp),
-            )
-
-            if (habits.isEmpty()) {
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Color(0xFF24C6D0))
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(habits) { item ->
-                        LockScreenHabitItem(
-                            item = item,
-                            onToggle = {
-                                scope.launch {
-                                    repository.toggleHabitCompletion(
-                                        item.habit.id,
-                                        today,
-                                        if (item.isCompleted) 0 else item.habit.goalValue,
-                                    )
-                                    habits = repository.getAllHabitItems(today).first()
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Button(
-                onClick = onClose,
-                modifier =
-                    Modifier
-                        .padding(bottom = 40.dp)
-                        .fillMaxWidth()
-                        .height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF24C6D0)),
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Text("Đóng", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!isAllowedLaunch(intent)) {
+            finish()
+        } else {
+            setIntent(intent)
+            validateHabit(intent)
+            scheduleTimeout(intent)
         }
     }
-}
 
-@Composable
-fun LockScreenHabitItem(
-    item: HabitItem,
-    onToggle: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White.copy(alpha = 0.08f))
-                .padding(20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(item.habit.icon, fontSize = 28.sp)
-        Spacer(modifier = Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                item.habit.name,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-            )
-            Text(
-                "${item.progress}/${item.habit.goalValue} ${item.habit.goalUnit}",
-                color = Color.Gray,
-                fontSize = 13.sp,
-            )
+    private fun isAllowedLaunch(candidate: Intent): Boolean {
+        val age = System.currentTimeMillis() - candidate.getLongExtra("WAKE_DELIVERED_AT", 0L)
+        return candidate.action == ACTION_WAKE_REMINDER && candidate.getIntExtra("HABIT_ID", 0) > 0 &&
+            age in 0L until 60_000L && WakeReminderPreferences.isEnabled(this) &&
+            WakeReminderPreferences.canUseFullScreen(this)
+    }
+
+    private fun scheduleTimeout(candidate: Intent) {
+        handler.removeCallbacks(timeout)
+        // Configuration changes must not renew a stale reminder's lifetime.
+        val age = System.currentTimeMillis() - candidate.getLongExtra("WAKE_DELIVERED_AT", 0L)
+        handler.postDelayed(timeout, (60_000L - age).coerceIn(0L, 60_000L))
+    }
+
+    private fun validateHabit(candidate: Intent) {
+        validation?.cancel()
+        validation = lifecycleScope.launch {
+            try {
+                val habit = withContext(Dispatchers.IO) { repository.getHabitById(candidate.getIntExtra("HABIT_ID", 0)) }
+                val today = kotlin.time.Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+                if (!isAllowedLaunch(candidate) || habit == null || habit.reminderTime == null || !habit.isScheduledOn(today)) finish()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { finish() }
         }
-        IconButton(
-            onClick = onToggle,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = if (item.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                contentDescription = null,
-                tint = if (item.isCompleted) Color(0xFF24C6D0) else Color.White.copy(alpha = 0.5f),
-                modifier = Modifier.size(32.dp),
-            )
-        }
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(timeout)
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_WAKE_REMINDER = "loli.kanna.action.WAKE_REMINDER"
     }
 }

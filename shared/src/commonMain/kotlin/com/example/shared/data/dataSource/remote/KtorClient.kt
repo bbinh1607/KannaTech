@@ -9,7 +9,6 @@ import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
-import io.ktor.client.plugins.logging.*
 import io.ktor.client.request.accept
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
@@ -37,11 +36,6 @@ class KtorClient(
 
             install(ContentNegotiation) {
                 json(jsonConfig)
-            }
-
-            install(Logging) {
-                logger = Logger.SIMPLE
-                level = LogLevel.BODY
             }
 
             install(Auth) {

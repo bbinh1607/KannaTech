@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_title">Cloud backup</string>
+    <string name="cloud_back">Back</string>
+    <string name="cloud_optional">Cloud backup is optional. Your library is always available offline.</string>
+    <string name="cloud_endpoint">Server API endpoint</string>
+    <string name="cloud_endpoint_hint">Use your HTTPS server API URL in production. Android emulator development default: http://10.0.2.2:8000/api/v1</string>
+    <string name="cloud_email">Email</string>
+    <string name="cloud_password">Password</string>
+    <string name="cloud_name">Name</string>
+    <string name="cloud_login">Sign in for cloud backup</string>
+    <string name="cloud_register">Create cloud account</string>
+    <string name="cloud_switch_login">Already have an account? Sign in</string>
+    <string name="cloud_switch_register">Create an account for cloud backup</string>
+    <string name="cloud_server">Server: %1$s</string>
+    <string name="cloud_counts">Pending: %1$d · Conflicts: %2$d</string>
+    <string name="cloud_binding">This library is bound to one cloud account to prevent uploads to another account.</string>
+    <string name="cloud_sync">Sync now</string>
+    <string name="cloud_logout">Sign out and keep local data</string>
+    <string name="cloud_logout_hint">Signing out keeps your data available offline and does not remove the library account binding.</string>
+    <string name="cloud_continue_offline">Continue offline</string>
+    <string name="cloud_conflict_explanation">Local and cloud snapshots differ. Nothing is silently overwritten. Choose which snapshot to use for all conflicts, then confirm.</string>
+    <string name="cloud_keep_local">Use local snapshot for all conflicts</string>
+    <string name="cloud_keep_remote">Use cloud snapshot for all conflicts</string>
+    <string name="cloud_confirm_local">Resolve every conflict using the local snapshot. Conflicting cloud data will be replaced by your local version when synced. Continue?</string>
+    <string name="cloud_confirm_remote">Resolve every conflict using the cloud snapshot. Conflicting local data will be replaced by the cloud version. Continue?</string>
+    <string name="cloud_confirm">Confirm choice</string>
+    <string name="cloud_cancel">Cancel</string>
+    <string name="cloud_phase_local">Local only · Cloud backup is optional</string>
+    <string name="cloud_phase_ready">Cloud ready</string>
+    <string name="cloud_phase_queued">Saved on this device · Waiting to sync</string>
+    <string name="cloud_phase_synced">Synced</string>
+    <string name="cloud_phase_syncing">Syncing…</string>
+    <string name="cloud_phase_offline">Offline · Local data remains available</string>
+    <string name="cloud_phase_auth">Sign in again to resume cloud backup</string>
+    <string name="cloud_phase_error">Cloud backup needs attention</string>
+    <string name="cloud_phase_conflict">Choose a snapshot to resolve conflicts</string>
+    <string name="cloud_error_auth">Sign-in failed or your session expired. Check your credentials and sign in again.</string>
+    <string name="cloud_error_endpoint">Invalid or unsupported server endpoint. Check the API URL and use HTTPS in production.</string>
+    <string name="cloud_error_network">Cannot reach the server. Your local data is available; retry when connected.</string>
+    <string name="cloud_error_bound">This library belongs to a different cloud account. Sign in with its original account. Uploading this library to another account is blocked; your data remains available offline.</string>
+    <string name="cloud_error_server">The cloud operation could not finish. Please try again.</string>
+    <string name="cloud_error_validation">Check the endpoint, email, password and registration name, then try again.</string>
+</resources>

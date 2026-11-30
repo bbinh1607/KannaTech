@@ -1,0 +1,13 @@
+CREATE TABLE cloud_record (
+    remote_id TEXT NOT NULL PRIMARY KEY,
+    local_id INTEGER UNIQUE,
+    server_version INTEGER NOT NULL DEFAULT 0,
+    mutation_id TEXT NOT NULL,
+    dirty INTEGER NOT NULL DEFAULT 1,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    conflict TEXT
+);
+CREATE INDEX cloud_pending ON cloud_record(dirty);
+CREATE TABLE cloud_config (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL);
+
+CREATE TABLE cloud_batch (id INTEGER NOT NULL PRIMARY KEY, payload TEXT NOT NULL);

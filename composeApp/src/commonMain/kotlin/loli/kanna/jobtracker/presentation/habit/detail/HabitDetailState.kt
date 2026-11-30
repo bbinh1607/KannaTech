@@ -11,8 +11,21 @@ data class HabitDetailState(
     val habit: Habit? = null,
     val history: List<HabitItem> = emptyList(),
     val logs: List<HabitLog> = emptyList(),
-    val filteredLogs: List<HabitLog> = emptyList(),
     val selectedFilterAction: LogFilterAction = LogFilterAction.ALL,
     val selectedFilterDate: LocalDate? = null,
-    val isLoading: Boolean = false
-)
+    val isDeleting: Boolean = false,
+    val isDeleted: Boolean = false,
+    val deleteError: String? = null,
+    val isLoading: Boolean = true,
+    val loadFailed: Boolean = false,
+) {
+    val filteredLogs: List<HabitLog>
+        get() = logs.filter { log ->
+            (selectedFilterDate == null || log.targetDate == selectedFilterDate) &&
+                when (selectedFilterAction) {
+                    LogFilterAction.ALL -> true
+                    LogFilterAction.PLUS -> log.delta > 0
+                    LogFilterAction.MINUS -> log.delta < 0
+                }
+        }
+}

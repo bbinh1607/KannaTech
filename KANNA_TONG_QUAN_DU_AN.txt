@@ -1,0 +1,2232 @@
+CẬP NHẬT SAU ĐỢT 3 — 16/11/2026
+Các chương tổng quan/phụ lục mã nguồn cũ bên dưới là snapshot trước các đợt sửa.
+Hiện Android đã hoàn thiện lịch nhắc theo ngày/thứ, bỏ gate overlay/màn hình khóa,
+ghi progress + log nguyên tử, dọn dữ liệu khi xóa, có Cài đặt nhắc nhở và đã kiểm
+thử trên emulator. Đã tắt log body API và chặn cleartext HTTP. Phiên bản thư viện
+chính vẫn như catalog được liệt kê bên dưới. Không coi source trích cũ là code hiện tại.
+Hồ sơ cập nhật đầy đủ được đính ở CUỐI FILE: “HIỆN TRẠNG SAU ĐỢT 3”.
+19 unit test và 9 instrumentation test bổ sung đã đạt; debug và AAB release build được.
+AAB chưa ký bằng khóa release thật. iOS/backend và máy vật lý có các mục chưa kiểm chứng.
+
+==========================================================================
+TỔNG QUAN DỰ ÁN KANNA
+Ngày rà soát: 16/11/2026
+Vị trí dự án: D:\hoc tap\code_Kotlin\kanna
+
+1. GIỚI THIỆU
+
+Kanna là dự án ứng dụng di động phát triển bằng Kotlin Multiplatform (KMP),
+hướng đến Android và iOS. Trọng tâm của ứng dụng hiện tại là giúp người dùng
+thiết lập, theo dõi và duy trì thói quen hằng ngày. Ứng dụng cũng có một phân hệ
+quản lý thiết bị và linh kiện được phát triển trong cùng mã nguồn.
+
+Mục đích sử dụng:
+- Lập kế hoạch cho các thói quen muốn xây dựng hoặc muốn từ bỏ.
+- Theo dõi mục tiêu, mức độ hoàn thành theo ngày và lịch sử thực hiện.
+- Nhận nhắc nhở theo giờ để duy trì tính đều đặn.
+- Quản lý hồ sơ tài khoản và một số dữ liệu thiết bị/linh kiện.
+
+2. CÁC NHÓM CHỨC NĂNG ĐƯỢC TÌM THẤY TRONG MÃ NGUỒN
+
+2.1. Quản lý thói quen
+- Danh sách thói quen theo ngày, lựa chọn ngày trên lịch.
+- Tạo mới và chỉnh sửa: tên, biểu tượng, màu sắc, mục tiêu, đơn vị đo,
+  tần suất, các ngày lặp lại, giờ nhắc và khung giờ thực hiện.
+- Phân loại thói quen xây dựng (BUILD) và từ bỏ (QUIT).
+- Tăng/giảm tiến độ; đánh dấu hoàn thành dựa trên giá trị mục tiêu.
+- Xem chi tiết, biểu đồ tiến độ theo tuần và nhật ký thao tác.
+- Xóa thói quen.
+
+2.2. Nhắc nhở trên Android
+- Sử dụng AlarmManager để lập lịch nhắc nhở.
+- Có notification, BroadcastReceiver, foreground service và chức năng
+  hiển thị lời nhắc liên quan đến màn hình khóa.
+- Ứng dụng hiện yêu cầu một số quyền Android: thông báo, hiển thị đè,
+  báo thức chính xác, foreground service và accessibility.
+
+2.3. Tài khoản
+- Đăng ký, đăng nhập và đăng xuất.
+- Lưu access token trên thiết bị và kiểm tra token khi khởi động.
+- Màn hình hồ sơ cá nhân; phần lấy dữ liệu hồ sơ/chỉnh sửa vẫn còn dang dở.
+
+2.4. Quản lý thiết bị
+- Màn hình danh mục thiết bị và linh kiện.
+- Các lớp API/repository cho tìm kiếm, tạo, xóa thiết bị/danh mục;
+  truy vấn và cập nhật dữ liệu linh kiện/chi tiết thiết bị.
+- Có một số nhóm màn hình và package trùng/chồng lấn, cần rà soát.
+
+3. CÔNG NGHỆ VÀ KIẾN TRÚC
+
+Ngôn ngữ: Kotlin
+Nền tảng: Android, iOS (Kotlin Multiplatform)
+UI: Compose Multiplatform, Material 3
+Điều hướng: Voyager
+Quản lý trạng thái: ViewModel/ScreenModel, StateFlow, Coroutines
+Dependency Injection: Koin
+HTTP/API: Ktor Client, Kotlinx Serialization
+CSDL cục bộ: SQLDelight
+Lưu trữ cấu hình/token: Multiplatform Settings
+Build: Gradle Kotlin DSL, version catalog
+
+Các module chính:
+- androidApp: đầu vào ứng dụng Android; AndroidManifest, Activity,
+  quyền hệ thống, thông báo, service và tích hợp nền tảng.
+- composeApp: giao diện Compose dùng chung; màn hình đăng nhập, thói quen,
+  hồ sơ, quản lý thiết bị; navigation, UI state, ViewModel.
+- shared: model, repository, use case, remote/local data source, HTTP client,
+  SQLDelight và các thành phần dùng chung.
+- iosApp: cấu hình ứng dụng iOS, Xcode project và đầu vào iOS.
+
+Luồng dữ liệu điển hình:
+Người dùng -> Compose Screen -> ScreenModel/ViewModel -> Repository
+-> SQLDelight (dữ liệu thói quen) hoặc Ktor Client (API tài khoản/thiết bị).
+
+4. TÌNH TRẠNG THEO MÃ NGUỒN
+
+Đã có mã nguồn cho các thao tác tạo, xem, sửa, xóa, theo dõi tiến độ
+thói quen và lập lịch nhắc nhở Android. Có cấu trúc tài khoản, API và
+quản lý thiết bị. Tuy nhiên, sự hiện diện của mã nguồn không đồng nghĩa
+mọi chức năng đã được thử nghiệm hoặc hoạt động ổn định trên thiết bị.
+
+Một số điểm cần hoàn thiện/kiểm chứng:
+- ProfileViewModel còn TODO ở phần lấy dữ liệu hồ sơ.
+- Một số nút chỉnh sửa hồ sơ, đổi mật khẩu, cài đặt chưa nối xử lý đầy đủ.
+- HTTP engine trên appleMain còn TODO("Not yet implemented").
+- Có nhiều màn hình DeviceDashboardScreen ở các package khác nhau.
+- AndroidManifest bật usesCleartextTraffic, nên kiểm tra lại khi phát hành.
+- Ktor Client đang cấu hình ghi log BODY: cần hạn chế thông tin nhạy cảm
+  khi chạy bản release.
+- Xem lại yêu cầu quyền Android, đặc biệt là accessibility, overlay,
+  exact alarm và foreground service để phù hợp với tính năng và yêu cầu
+  công bố/phê duyệt trên Google Play.
+- Kiểm thử lịch nhắc khi khởi động lại máy, đổi giờ, đổi múi giờ,
+  chỉnh sửa/xóa thói quen; kiểm tra đăng nhập và lưu token.
+- Chưa thực hiện build/test trong lần lập tài liệu này.
+
+5. LỘ TRÌNH ĐỀ XUẤT
+
+Giai đoạn 1 - Hoàn thiện chức năng cốt lõi:
+- Kiểm tra và sửa lỗi tạo/sửa/xóa thói quen, tiến độ, thống kê và nhắc nhở.
+- Hoàn thiện tài khoản/hồ sơ và xử lý các tình huống không có mạng.
+
+Giai đoạn 2 - Chuẩn hóa sản phẩm:
+- Chuẩn hóa giao diện, ngôn ngữ, thông báo và trải nghiệm người dùng.
+- Rà soát các màn hình quản lý thiết bị; thống nhất phạm vi sản phẩm.
+- Củng cố cấu trúc module, xử lý mã bị trùng và các TODO.
+
+Giai đoạn 3 - Kiểm thử và phát hành:
+- Viết các kiểm thử nghiệp vụ quan trọng và kiểm tra trên thiết bị thật.
+- Rà soát quyền, quyền riêng tư, bảo mật và cấu hình release.
+- Chuẩn bị icon, ảnh chụp màn hình, mô tả ứng dụng, chính sách riêng tư,
+  bản Android App Bundle (AAB) và quy trình xuất bản Google Play.
+
+6. CÁC SKILL CODEX PHÙ HỢP
+
+1) kotlin-specialist
+   Nguồn: jeffallan/claude-skills
+   Mục tiêu: Kotlin/KMP, Coroutines, Flow, kiến trúc và code quality.
+
+2) compose-multiplatform-patterns (thay thế compose-expert)
+   Nguồn đã cài: affaan-m/ecc
+   Mục tiêu: UI Compose Multiplatform, quản lý state, kiến trúc giao diện,
+   component, trải nghiệm và hiệu năng.
+   Ghi chú: lệnh cài compose-expert từ vitorpamplona/amethyst thất bại vì
+   SKILL.md của nguồn có YAML/frontmatter không hợp lệ. Đã cài skill thay thế
+   theo cùng mục đích sử dụng.
+
+3) testing-setup
+   Nguồn: android/skills
+   Mục tiêu: thiết lập unit test, UI test, screenshot test và quy trình QA.
+
+4) kotlin-tooling-agp9-migration
+   Nguồn: jetbrains/skills
+   Mục tiêu: cấu hình Kotlin Multiplatform và AGP 9.x trong quá trình build.
+
+Ưu tiên dùng theo công việc:
+- Phát triển chức năng, sửa logic: kotlin-specialist.
+- Thiết kế/chỉnh sửa giao diện: compose-multiplatform-patterns.
+- Chuẩn bị test: testing-setup.
+- Sửa lỗi cấu hình Gradle/AGP: kotlin-tooling-agp9-migration.
+
+Kết quả cài đặt ngày 16/11/2026 (phạm vi PROJECT cho Codex):
+- [THÀNH CÔNG] kotlin-specialist (jeffallan/claude-skills)
+- [THÀNH CÔNG] compose-multiplatform-patterns (affaan-m/ecc)
+- [THÀNH CÔNG] testing-setup (android/skills)
+- [THÀNH CÔNG] kotlin-tooling-agp9-migration (jetbrains/skills)
+- [KHÔNG CÀI ĐƯỢC] compose-expert (vitorpamplona/amethyst): nguồn lỗi YAML.
+
+Các skill đã cài nằm tại .agents/skills/ bên trong dự án Kanna.
+Lệnh xem danh sách: npx skills ls
+
+7. CÁC TỆP QUAN TRỌNG NÊN XEM
+
+- settings.gradle.kts                       : khai báo module dự án.
+- gradle/libs.versions.toml                : phiên bản thư viện/plugin.
+- androidApp/build.gradle.kts              : cấu hình app Android.
+- androidApp/src/main/AndroidManifest.xml : quyền và thành phần Android.
+- composeApp/src/commonMain/kotlin/loli/kanna/App.kt : luồng mở ứng dụng.
+- composeApp/src/commonMain/kotlin/loli/kanna/jobtracker/presentation/habit/
+                                            : các màn hình thói quen.
+- shared/src/commonMain/sqldelight/com/example/shared/db/Habit.sq
+                                            : bảng và truy vấn dữ liệu thói quen.
+- shared/src/commonMain/kotlin/com/example/shared/data/repository/HabitRepositoryImpl.kt
+                                            : xử lý lưu/đọc thói quen.
+- shared/src/androidMain/kotlin/com/example/shared/reminder/AndroidReminderManager.kt
+                                            : lịch nhắc trên Android.
+
+Ghi chú: Tài liệu được viết dựa trên kết quả rà soát mã nguồn ngày
+16/11/2026. Đây là bản tổng quan tham khảo, không phải báo cáo nghiệm thu
+hoặc kết luận ứng dụng đã sẵn sàng phát hành.
+
+===============================================================================
+8. HỒ SƠ KỸ THUẬT CHI TIẾT DÀNH CHO AI TIẾP NHẬN DỰ ÁN
+===============================================================================
+Phạm vi: mô tả trạng thái mã nguồn tại thư mục gốc Kanna ngày 16/11/2026.
+Đọc phần này cùng các phụ lục bên dưới. Phiên bản là phiên bản KHAI BÁO trong
+repo, không phải kết quả dependency resolution. Chưa chạy build, gọi backend
+hoặc chạy app trên điện thoại trong lần viết tài liệu này.
+Không suy diễn công nghệ backend từ tên miền PythonAnywhere: repo này là client.
+
+8.1. NGÔN NGỮ, NỀN TẢNG VÀ PHIÊN BẢN
+- Kotlin 2.3.20; Kotlin stdlib 2.3.20; Compose compiler plugin theo Kotlin.
+- Gradle wrapper 9.1.0; Android Gradle Plugin 9.0.1.
+- Gradle scripts dùng Kotlin DSL (.gradle.kts); version catalog TOML.
+- iOS có Swift/SwiftUI, cấu hình Xcode project và xcconfig.
+- SQLDelight dùng tệp .sq; cấu hình Android, tài nguyên và manifest dùng XML.
+- Android app: applicationId/namespace loli.kanna; versionName 1.0; versionCode 1.
+- androidApp: compileSdk 36, targetSdk 35, minSdk 30 (Android 11).
+- composeApp Android library: compileSdk 36, minSdk 24.
+- shared Android library: compileSdk 35, minSdk 24.
+  Lưu ý: minSdk của app thực tế là 30, không phải 24 như catalog/thư viện.
+- Android app biên dịch Java source/target 11, Kotlin JVM target 11.
+  Đây không phải xác nhận phiên bản JDK đang chạy Gradle.
+- composeApp: iosArm64, iosSimulatorArm64; framework static tên ComposeApp.
+- shared: iosX64, iosArm64, iosSimulatorArm64; framework static tên sharedKit.
+- Không thấy cấu hình target web hoặc desktop hoạt động ở build gốc;
+  import TargetFormat không có nghĩa đã hỗ trợ desktop.
+
+8.2. THƯ VIỆN VÀ CHỨC NĂNG
+- Compose Multiplatform 1.10.3: runtime, UI, foundation, resources, tooling.
+- Material 3 org.jetbrains.compose.material3:material3 1.10.0-alpha05.
+- Material Android com.google.android.material:material 1.13.0.
+- Compose material-icons-core và material-icons-extended 1.7.3.
+- AndroidX lifecycle runtime-compose/viewmodel-compose KMP 2.10.0.
+- androidx.activity:activity-compose được khai báo trực tiếp 1.13.0;
+  khóa androidx-activity=1.12.4 trong catalog không phải phiên bản alias này.
+- AndroidX core-ktx 1.15.0; appcompat 1.7.1.
+- Koin BOM 4.2.0: core, android, compose, compose-viewmodel.
+- Ktor 3.4.1: client-core, logging, content-negotiation, auth, JSON serialization.
+  Android dùng OkHttp engine; iOS có dependency Darwin nhưng engine actual còn TODO.
+- Kotlinx serialization JSON 1.10.0: chuyển đổi DTO và JSON.
+- Kotlinx datetime 0.7.1: LocalDate, timezone và thời gian lịch.
+  Mã nguồn cũng dùng kotlin.time.Clock; có một số import datetime cũ cần kiểm tra.
+- Voyager 1.1.0-beta03: Screen, Navigator, ScreenModel, Koin và transitions.
+- Multiplatform Settings 1.3.0: no-arg settings và serialization.
+- SQLDelight 2.3.2: runtime, coroutines-extensions, Android/native drivers.
+- Test: kotlin-test 2.3.20, JUnit 4.13.2, AndroidX test-ext JUnit 1.3.0,
+  Espresso 3.7.0; runner 1.7.0 có trong catalog.
+- sqlite-bundled 2.6.2, Ktor CIO/client-android cùng một số alias có trong catalog;
+  không mặc định coi mọi alias là dependency thực sự đang dùng.
+- Coroutines/Flow có dùng trong code nhưng không khai báo phiên bản coroutines
+  độc lập ở catalog đã đọc. Không tự đặt số phiên bản cho dependency bắc cầu.
+- Phụ lục cấu hình ghi đầy đủ tọa độ thư viện và dependency từng source set.
+
+8.3. CẤU TRÚC, KIẾN TRÚC VÀ KHỞI TẠO
+- Root settings chỉ include :androidApp, :composeApp, :shared.
+- androidApp -> composeApp + shared; composeApp -> shared.
+- Có thư mục kanna/ chứa thêm một bộ scaffold KMP; không được include trong
+  settings gốc. AI không nên sửa nhầm thư mục con này thay cho dự án đang dùng.
+- Presentation dùng Compose Screen + ScreenModel/ViewModel, state immutable
+  qua MutableStateFlow/asStateFlow và collectAsState ở UI.
+- Data/domain gồm repository interface, repository implementation, use case,
+  DTO/mapper, local/remote datasource, validation và kiểu kết quả lỗi.
+  Mức độ áp dụng use case không đồng nhất: màn hình habit gọi repository trực tiếp.
+- MainApplication.initKoin cung cấp androidContext, nạp platformModule,
+  dataModule và uiModule; đồng thời khởi động LockScreenService.
+- MainActivity cũng khởi động foreground service, enableEdgeToEdge và setContent.
+- MainActivity kiểm tra overlay, notification và exact-alarm permissions,
+  đưa người dùng đến màn hình yêu cầu quyền rồi mới vào App().
+- onResume của MainActivity gọi lại setContent và kiểm tra quyền; cần chú ý
+  việc tạo lại composition/state khi sửa vòng đời hoặc navigation.
+- App() lấy access token bằng GetAccessTokenUseCase trong LaunchedEffect:
+  có token không rỗng -> HabitHomeScreen; không có -> LoginScreen;
+  lúc chờ hiển thị CircularProgressIndicator. Không xác minh hạn token ở bước này.
+- Voyager Navigator quản lý push/pop/replaceAll. Đăng xuất xóa settings/token
+  rồi replaceAll(LoginScreen()).
+- Koin single: Settings, token datasource/repository, HttpClient, remote
+  datasource, auth/device repository, database, HabitRepository.
+- Android platformModule đăng ký DriverFactory và AndroidReminderManager.
+- iOS platformModule chỉ đăng ký DriverFactory; dataModule yêu cầu ReminderManager
+  khi tạo HabitRepository. Đây là điểm cấu hình DI cần hoàn thiện cho iOS.
+- UI module đăng ký factory cho Login, Register, HabitHome/Create/Detail,
+  Profile, Category, DeviceList/Detail, Component/ComponentDetail ViewModel.
+
+8.4. KẾT NỐI API VÀ XÁC THỰC
+- Android base URL: https://bbinh.pythonanywhere.com/api/
+- iOS base URL: http://localhost:8080 (khác Android; localhost là thiết bị đang chạy).
+- expect getBaseUrlApi()/provideHttpClientEngine() có actual theo nền tảng.
+- API là HTTP JSON; không thấy WebSocket, Bluetooth hoặc MQTT trong luồng này.
+  Phân hệ thiết bị đang quản lý dữ liệu qua API, không chứng minh có kết nối IoT.
+- HttpClient lazy, expectSuccess=false, Accept và Content-Type application/json.
+- JSON: prettyPrint=true, isLenient=true, ignoreUnknownKeys=true.
+- Timeout request/connect/socket đều 30.000 ms; log Logger.SIMPLE mức BODY.
+- Ktor Auth bearer loadTokens từ Settings, tạo BearerTokens(access, refresh).
+  Không thấy refreshTokens callback hoặc endpoint tự làm mới token trong client.
+- Login thành công: DTO -> TokenEntity -> lưu access_token và refresh_token.
+- Token lưu bằng Settings; không thấy lớp mã hóa token riêng trong implementation.
+- clearAll() xóa hai khóa rồi settings.clear(), có thể xóa các settings khác
+  nếu sau này dùng chung storage này.
+- BaseRemoteDataSource cung cấp GET/POST/PUT/DELETE qua safeCall:
+  đọc rawBody -> parse JSON object -> lấy status/status_code/data/message/details.
+  Thành công nếu status=success HOẶC HTTP=200 HOẶC status_code trong JSON=200.
+  Với T=Unit vẫn parse JSON trước khi trả Unit; response 204 rỗng có thể lỗi parse.
+- Có ApiResponse<T> riêng và helper safeApiCall; không nhầm helper đó với
+  safeCall đang được remote datasource kế thừa sử dụng.
+- NetworkResult được chuyển sang DataState cho presentation/domain;
+  AppError phân nhóm lỗi; có các rule validation NotEmpty, MinLength,
+  HasUpperCase, HasDigit, ContainsAt và AppValidator.
+- Có in raw response/body debug; chưa đánh giá backend đang online hay hợp đồng
+  JSON hiện tại có khớp server thật không. DTO đầy đủ nằm trong phụ lục.
+
+8.5. DANH MỤC ENDPOINT THEO CLIENT
+Các đường dẫn tương đối được ghép với base URL, ID/query do client truyền.
+POST identity/public/auth/login
+POST identity/public/auth/register
+GET  device/categories/get-all
+POST device/categories/create
+DELETE device/categories/{id}
+GET  device/devices/get-all
+GET  device/devices/get-all?category_id={categoryId}
+POST device/devices/create
+DELETE device/devices/{id}
+GET  device/device-details/get-all
+GET  device/device-details/get-all?device_id={deviceId}
+GET  device/device-details/get-all?component_id={componentId}
+POST device/device-details/create
+GET  device/components/get-all
+POST device/components/create
+DELETE device/components/{id}
+GET  device/component-details/get-all?device_detail_id={deviceDetailId}
+GET  device/component-details/get-all?component_id={componentId}
+PUT  device/component-details/{id}
+POST device/component-details
+Không tự suy diễn thêm endpoint đồng bộ habit, refresh token hoặc profile.
+
+8.6. CƠ SỞ DỮ LIỆU VÀ NGHIỆP VỤ THÓI QUEN
+- AppDatabase được SQLDelight sinh từ Habit.sq, package com.example.shared.db.
+- File DB có tên jobs.db trên Android và iOS dù dữ liệu hiện tại là habit.
+- AndroidSqliteDriver(AppDatabase.Schema, context, "jobs.db").
+- iOS NativeSqliteDriver(AppDatabase.Schema, "jobs.db").
+- habit_entity: id tự tăng; name, icon, color, goalValue, goalUnit, frequency,
+  repeatDays, reminderTime, startTime, endTime, habitType, createdAt.
+- habit_completion: habitId + completedDate là khóa chính ghép; progressValue.
+- habit_log: id tự tăng, habitId, actionTime, targetDate, delta, newValue.
+- Ngày lưu ISO yyyy-MM-dd; giờ HH:mm; timestamp dùng epoch milliseconds;
+  repeatDays là chuỗi CSV; habitType lưu tên enum BUILD/QUIT.
+- SQL INSERT OR REPLACE được dùng cho habit và completion.
+- Repository combine flow danh sách habit và completion theo ngày;
+  asFlow/mapToList/mapToOneOrNull dùng Dispatchers.IO ở phần đọc reactive.
+- Quy tắc lọc: Hàng ngày -> mọi ngày; Tùy chỉnh -> thứ trong tuần 1..7;
+  Ngày cụ thể -> ngày ISO trong repeatDays. Không coi endTime là thời hạn
+  tự động xóa habit hoặc giới hạn hiển thị nếu code không làm vậy.
+- HabitHomeViewModel đổi selectedDate bằng StateFlow, distinctUntilChanged,
+  flatMapLatest và launchIn(screenModelScope) để đổi nguồn dữ liệu.
+- Tiến độ mới = max(0, tiến độ cũ + delta). Hoàn thành khi >= goalValue.
+  Ghi habit_log rồi ghi completion; hai lệnh ở luồng này không chung transaction.
+- upsertHabit ghi DB, nếu reminderTime khác null mới gọi scheduleReminder.
+  Dù scheduler ưu tiên startTime, startTime riêng không vượt qua điều kiện này.
+- Khi tạo mới, repository tìm habit mới nhất theo createdAt để lấy ID lập lịch;
+  cần cân nhắc tính đúng khi lưu đồng thời.
+- deleteHabit hủy reminder, xóa log và habit trong transaction;
+  hiện không xóa habit_completion tương ứng. Schema không khai báo foreign key.
+- Dữ liệu habit đang lưu cục bộ, không thấy đồng bộ habit lên API.
+  Không thấy cột userId trong các bảng: dữ liệu habit không tự tách theo account.
+- JobApplication/JobStatus/JobRepository và tên jobs.db là phần còn tồn tại;
+  không mặc định kết luận app có luồng quản lý ứng tuyển hoàn chỉnh.
+
+8.7. GIAO DIỆN VÀ CƠ CHẾ HIỂN THỊ TRONG APP
+- UI khai báo bằng hàm @Composable Kotlin, không dùng XML layout cho màn hình.
+- Scaffold/TopAppBar, Column/Row/Box, LazyColumn/LazyGrid, Card, TextField,
+  Button, Dialog, DatePicker/TimePicker, drawer và tab dùng Material/Compose.
+- Recomposition dựa trên state; side effect dùng LaunchedEffect,
+  tác vụ UI dùng rememberCoroutineScope, model dùng screenModelScope.
+- HabitHome: drawer Trang chủ/Hồ sơ/Thiết bị/Cài đặt/Đăng xuất; calendar strip,
+  tìm kiếm/bộ lọc, thẻ tổng kết, danh sách HabitCard, FAB tạo mới.
+- CreateHabitScreen(habitId nullable): cùng một màn hình cho thêm và sửa;
+  chọn icon, màu, loại, mục tiêu, lịch, thời gian; isSaved dẫn đến navigator.pop().
+- HabitDetail: tên/thông tin habit, biểu đồ tuần, lịch sử/log, lọc, sửa và xóa.
+- Login/Register dùng contract state/action và hiển thị trạng thái loading/lỗi.
+- Device dashboard thực sự được HabitHome import là
+  loli.kanna.devicemanagement.ui.DeviceDashboardScreen; có tab Danh mục/Linh kiện.
+  Các package device_management và device khác cũng có UI, không đồng nghĩa
+  tất cả đều đang được điều hướng tới từ luồng chính.
+- Có theme AppTheme hỗ trợ light/dark và font Manrope Regular/Medium/SemiBold/Bold.
+  Nhưng App() và LockScreenActivity gọi MaterialTheme trực tiếp; không thấy
+  AppTheme được gọi ở entry point đã tìm. Không khẳng định theme custom đã áp dụng.
+- Màu xanh ngọc 0xFF24C6D0 và nền trắng được ghi trực tiếp ở nhiều màn hình.
+- Chữ tiếng Việt phần lớn hardcode trong Kotlin; chưa thấy hệ thống i18n đầy đủ.
+
+8.8. CƠ CHẾ HIỂN THỊ TRÊN MÀN HÌNH KHÓA (CẦN HIỂU CHÍNH XÁC)
+Có các đường thực thi độc lập, không phải một cơ chế notification duy nhất.
+
+A. Khi người dùng bật màn hình:
+1) MainApplication/MainActivity khởi động LockScreenService.
+2) Service đăng ký receiver động cho SCREEN_OFF và SCREEN_ON, priority 999;
+   từ Android 13 dùng RECEIVER_EXPORTED; service trả START_STICKY.
+3) Service gọi startForeground(1, notification) trên channel lock_screen_service,
+   importance LOW; thông báo cho biết Kanna đang chạy.
+4) LockScreenReceiver chỉ xử lý ACTION_SCREEN_ON (bỏ qua SCREEN_OFF).
+5) Receiver gọi startActivity(LockScreenActivity) với NEW_TASK, SINGLE_TOP,
+   REORDER_TO_FRONT, NO_USER_ACTION; lỗi mở Activity được ghi log.
+6) Activity dùng showWhenLocked/turnScreenOn và flags SHOW_WHEN_LOCKED,
+   TURN_SCREEN_ON, KEEP_SCREEN_ON, DISMISS_KEYGUARD.
+7) Manifest: launchMode=singleTask, excludeFromRecents=true, exported=true.
+
+Giao diện Activity: Compose toàn màn hình gần đen (alpha 0.98), tiêu đề
+Kanna - Thói quen, thông điệp nhắc mục tiêu, danh sách thói quen hôm nay,
+icon và tiến độ, nút toggle hoàn thành và nút Đóng (finish()).
+Dữ liệu nạp bằng getAllHabitItems(today).first(); bấm toggle ghi 0 hoặc goalValue,
+rồi nạp lại danh sách. Luồng toggle này không gọi insertLog như HabitHome.
+Nếu danh sách rỗng, code hiển thị spinner: chưa phân biệt loading với không có habit.
+Đây là một Activity hiển thị trên khóa, không thấy WindowManager.addView với
+TYPE_APPLICATION_OVERLAY. Việc xin SYSTEM_ALERT_WINDOW không có nghĩa app
+đang vẽ một overlay window thực sự. Không có chứng cứ code này thay thế hoàn toàn
+khóa hệ thống hoặc tự mở được PIN/sinh trắc học. Hoạt động thật cần thử thiết bị.
+
+B. Accessibility service:
+- MyAccessibilityService nhận typeWindowStateChanged; notificationTimeout=100;
+  feedbackGeneric; canRetrieveWindowContent=false; flagDefault.
+- Kiểm tra PowerManager.isInteractive, so với lastScreenState; khi OFF -> ON
+  thì gọi startActivity(LockScreenActivity) với NEW_TASK và SINGLE_TOP.
+- Service chỉ chạy khi được bật/cấp quyền hệ thống phù hợp; không suy diễn tự bật.
+- Đoạn chống lặp 3 giây đang comment; trạng thái chỉ cập nhật lúc có event.
+- Cùng file có KeepAliveService nhưng không thấy khai báo service này trong
+  manifest chính. Không coi đây là đường khởi động đã được nối hoàn chỉnh.
+
+C. Báo thức theo giờ:
+1) Repository lưu habit rồi gọi AndroidReminderManager (điều kiện ở 8.6).
+2) Scheduler ưu tiên startTime, nếu null dùng reminderTime; parse HH:mm.
+3) Hủy PendingIntent cũ theo habit.id rồi tạo PendingIntent.getBroadcast
+   FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE; extra HABIT_ID/HABIT_NAME/HABIT_ICON.
+4) Tính giờ hôm nay theo TimeZone.currentSystemDefault; nếu đã qua thì ngày mai.
+5) RTC_WAKEUP + setExactAndAllowWhileIdle nếu được quyền exact alarm;
+   thiếu quyền thì setAndAllowWhileIdle. Đây là một lịch one-shot.
+6) com.example.shared.reminder.ReminderReceiver gửi notification channel
+   habit_reminder_channel, importance HIGH, CATEGORY_REMINDER, DEFAULT_ALL,
+   autoCancel=true. Notification ID là habitId; bấm mở launcher ứng dụng.
+7) Receiver này không gọi LockScreenActivity, không setFullScreenIntent,
+   không tự lập lịch lại lần tiếp theo trong code đã đọc.
+8) Scheduler chưa áp dụng repeatDays/frequency để tìm lần nhắc tiếp theo;
+   không tự suy diễn lịch nhắc hằng ngày được bảo đảm chỉ vì UI có lịch lặp.
+
+D. Các helper khác:
+- AlarmHelper.scheduleLockScreen(context, triggerTime): PendingIntent.getActivity
+  requestCode 1001 -> LockScreenActivity qua setAndAllowWhileIdle.
+- LockScreenTrigger.triggerAfter5s: tương tự, requestCode 999, sau 5 giây.
+- Có thêm loli.kanna.reminder.ReminderReceiver ở androidApp; đường scheduler và
+  manifest chính đang trỏ com.example.shared.reminder.ReminderReceiver.
+- Có quyền USE_FULL_SCREEN_INTENT nhưng không tìm thấy setFullScreenIntent.
+- Có quyền RECEIVE_BOOT_COMPLETED nhưng không tìm thấy receiver xử lý boot
+  để khôi phục lịch. START_STICKY không thay thế cơ chế khôi phục alarm sau reboot.
+
+8.9. QUYỀN VÀ CẤU HÌNH ANDROID
+Manifest yêu cầu INTERNET, POST_NOTIFICATIONS, USE_FULL_SCREEN_INTENT,
+FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, SYSTEM_ALERT_WINDOW,
+SCHEDULE_EXACT_ALARM, USE_EXACT_ALARM và RECEIVE_BOOT_COMPLETED.
+MyAccessibilityService được bảo vệ bằng BIND_ACCESSIBILITY_SERVICE.
+Application allowBackup=true, supportsRtl=true, usesCleartextTraffic=true;
+LockScreenService foregroundServiceType=specialUse, exported=false.
+Release isMinifyEnabled=false. Không thấy cấu hình release signing riêng trong
+androidApp/build.gradle.kts đã đọc. Không đưa khóa ký/token cá nhân vào tài liệu.
+
+8.10. GIỚI HẠN VÀ VIỆC AI KHÁC CẦN XÁC MINH
+- Đây là hồ sơ client từ source, không phải chứng nhận app build/chạy thành công.
+- iOS engine TODO; thiếu ReminderManager binding; MainViewController chỉ gọi
+  ComposeUIViewController { App() }, không thấy initKoin trong entry iOS tìm được.
+- ProfileViewModel chưa lấy hồ sơ; chỉnh sửa hồ sơ/đổi mật khẩu/cài đặt còn stub.
+- Quyền khai báo không đồng nghĩa đã được cấp hay tính năng được Android cho chạy.
+- Cần kiểm tra cold start, app background, Doze, reboot, quyền bị thu hồi,
+  token hết hạn, API trả 201/204, JSON rỗng và lỗi mạng.
+- Các tên model/phân hệ cũ, UI trùng và cấu hình SDK lệch được giữ đúng như source.
+- Khi đề xuất sửa, ưu tiên androidApp/composeApp/shared ở gốc, không đổi sang
+  dự án con kanna/ hoặc công nghệ khác nếu chưa có yêu cầu.
+- Không tự khẳng định đã tích hợp Firebase, push cloud, BLE, MQTT, analytics,
+  thanh toán hoặc server sync habit khi chưa có bằng chứng trong repo.
+
+8.11. BUILD VÀ TÀI NGUYÊN
+- Build Android từ root: .\gradlew.bat :androidApp:assembleDebug
+- Android release bundle: .\gradlew.bat :androidApp:bundleRelease
+  Đây là lệnh tham khảo, chưa chạy trong đợt viết tài liệu.
+- iOS mở iosApp/iosApp.xcodeproj trên macOS có Xcode, kiểm tra thêm DI/engine.
+- Gradle bật configuration-cache/caching, heap Gradle 4096 MB, Kotlin 3072 MB.
+- Repository dependencies: google(), mavenCentral(), JetBrains Compose dev;
+  plugin repository thêm gradlePluginPortal().
+- README còn hướng dẫn :composeApp:assembleDebug theo template cũ; app Android
+  hiện thuộc :androidApp. Không dùng README làm nguồn duy nhất.
+- Có 4 skill project đã cài: kotlin-specialist, compose-multiplatform-patterns,
+  testing-setup, kotlin-tooling-agp9-migration; danh sách khóa ở skills-lock.json.
+
+===============================================================================
+9. PHỤ LỤC NGUỒN CHÍNH XÁC: CẤU HÌNH, HỢP ĐỒNG DỮ LIỆU, SQL VÀ STATE
+===============================================================================
+Các đoạn dưới là trích nguyên tệp mã nguồn/cấu hình để AI thấy chính xác tên
+field JSON, kiểu dữ liệu, dependency và state. Không chứa local.properties,
+keystore, token thực tế hoặc thông tin đăng nhập. Những tệp này là nguồn để
+đối chiếu mô tả; code không tự chứng minh dịch vụ backend hoạt động.
+
+--- TỆP: gradle/libs.versions.toml ---
+
+[versions]
+agp = "9.0.1"
+android-compileSdk = "36"
+android-minSdk = "24"
+android-targetSdk = "35"
+androidx-activity = "1.12.4"
+androidx-appcompat = "1.7.1"
+androidx-core = "1.15.0"
+androidx-espresso = "3.7.0"
+androidx-lifecycle = "2.10.0"
+androidx-testExt = "1.3.0"
+composeMultiplatform = "1.10.3"
+junit = "4.13.2"
+kotlin = "2.3.20"
+material3 = "1.10.0-alpha05"
+material = "1.13.0"
+kotlinStdlib = "2.3.20"
+runner = "1.7.0"
+koin = "4.2.0"
+kotlinx-serialization = "1.10.0"
+ktor = "3.4.1"
+voyager = "1.1.0-beta03"
+composeIcons = "1.7.3"
+multiplatformSettings = "1.3.0"
+sqlite = "2.6.2"
+kotlinx-datetime = "0.7.1"
+sqldelight = "2.3.2"
+
+[libraries]
+kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
+kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
+junit = { module = "junit:junit", version.ref = "junit" }
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidx-core" }
+androidx-testExt-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-testExt" }
+androidx-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "androidx-espresso" }
+androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "androidx-appcompat" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version = "1.13.0" }
+compose-uiTooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "composeMultiplatform" }
+androidx-lifecycle-viewmodelCompose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "androidx-lifecycle" }
+androidx-lifecycle-runtimeCompose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidx-lifecycle" }
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
+compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "material3" }
+compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
+compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
+compose-uiToolingPreview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }
+compose-icons-extended = { module = "org.jetbrains.compose.material:material-icons-extended", version.ref = "composeIcons" }
+compose-icons-core = { module = "org.jetbrains.compose.material:material-icons-core", version.ref = "composeIcons" }
+material = { group = "com.google.android.material", name = "material", version.ref = "material" }
+kotlin-stdlib = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib", version.ref = "kotlinStdlib" }
+androidx-runner = { group = "androidx.test", name = "runner", version.ref = "runner" }
+koin-bom = { module = "io.insert-koin:koin-bom", version.ref = "koin" }
+koin-core = { module = "io.insert-koin:koin-core" }
+koin-android = { module = "io.insert-koin:koin-android" }
+koin-compose = { module = "io.insert-koin:koin-compose" }
+koin-compose-viewmodel = { module = "io.insert-koin:koin-compose-viewmodel" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
+ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
+ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
+ktor-client-android = { module = "io.ktor:ktor-client-android", version.ref = "ktor" }
+ktor-client-logging = { module = "io.ktor:ktor-client-logging", version.ref = "ktor" }
+ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
+ktor-client-auth = { module = "io.ktor:ktor-client-auth", version.ref = "ktor" }
+ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
+voyager-navigator-core = { module = "cafe.adriel.voyager:voyager-core", version.ref = "voyager" }
+voyager-navigator = { module = "cafe.adriel.voyager:voyager-navigator", version.ref = "voyager" }
+voyager-transitions = { module = "cafe.adriel.voyager:voyager-transitions", version.ref = "voyager" }
+voyager-screenmodel = { module = "cafe.adriel.voyager:voyager-screenmodel", version.ref = "voyager" }
+voyager-koin = { module = "cafe.adriel.voyager:voyager-koin", version.ref = "voyager" }
+multiplatform-settings = { module = "com.russhwolf:multiplatform-settings-no-arg", version.ref = "multiplatformSettings" }
+multiplatform-settings-serialization = { module = "com.russhwolf:multiplatform-settings-serialization", version.ref = "multiplatformSettings" }
+sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
+kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
+sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }
+sqldelight-native-driver = { module = "app.cash.sqldelight:native-driver", version.ref = "sqldelight" }
+sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }
+sqldelight-coroutines = { module = "app.cash.sqldelight:coroutines-extensions", version.ref = "sqldelight" }
+
+[plugins]
+androidApplication = { id = "com.android.application", version.ref = "agp" }
+androidLibrary = { id = "com.android.library", version.ref = "agp" }
+composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
+composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlinAndroid = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+androidKotlinMultiplatformLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+androidLint = { id = "com.android.lint", version.ref = "agp" }
+ktor = { id = "io.ktor.plugin", version.ref = "ktor" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }
+
+
+--- TỆP: settings.gradle.kts ---
+
+rootProject.name = "Kanna"
+enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
+
+pluginManagement {
+    repositories {
+        google {
+            mavenContent {
+                includeGroupAndSubgroups("androidx")
+                includeGroupAndSubgroups("com.android")
+                includeGroupAndSubgroups("com.google")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        google {
+            mavenContent {
+                includeGroupAndSubgroups("androidx")
+                includeGroupAndSubgroups("com.android")
+                includeGroupAndSubgroups("com.google")
+            }
+        }
+        mavenCentral()
+        maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
+    }
+}
+
+include(":composeApp")
+include(":androidApp")
+include(":shared")
+
+
+--- TỆP: build.gradle.kts ---
+
+plugins {
+    // this is necessary to avoid the plugins to be loaded multiple times
+    // in each subproject's classloader
+    alias(libs.plugins.kotlinAndroid) apply false
+    alias(libs.plugins.androidApplication) apply false
+    alias(libs.plugins.androidLibrary) apply false
+    alias(libs.plugins.composeMultiplatform) apply false
+    alias(libs.plugins.composeCompiler) apply false
+    alias(libs.plugins.kotlinMultiplatform) apply false
+    alias(libs.plugins.androidKotlinMultiplatformLibrary) apply false
+    alias(libs.plugins.androidLint) apply false
+    alias(libs.plugins.ktor) apply false
+    alias(libs.plugins.kotlin.serialization) apply false
+    alias(libs.plugins.sqldelight) apply false
+}
+
+
+--- TỆP: androidApp/build.gradle.kts ---
+
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.androidApplication)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.composeCompiler)
+}
+
+kotlin {
+    target {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_11)
+        }
+    }
+}
+
+android {
+    namespace = "loli.kanna"
+    compileSdk = libs.versions.android.compileSdk.get().toInt()
+
+    defaultConfig {
+        applicationId = "loli.kanna"
+        minSdk = 30
+        targetSdk = libs.versions.android.targetSdk.get().toInt()
+        versionCode = 1
+        versionName = "1.0"
+    }
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+    buildFeatures {
+        compose = true
+    }
+}
+
+dependencies {
+    // KẾT NỐI VỚI MODULE COMPOSE APP VÀ SHARED
+    implementation(projects.composeApp)
+    implementation(projects.shared)
+
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.uiToolingPreview)
+    implementation(libs.compose.icons.extended)
+
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.material)
+
+    implementation(libs.kotlinx.datetime)
+
+    // Koin
+    implementation(project.dependencies.platform(libs.koin.bom))
+    implementation(libs.koin.android)
+    implementation(libs.koin.compose)
+
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.testExt.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
+}
+
+
+--- TỆP: composeApp/build.gradle.kts ---
+
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.androidKotlinMultiplatformLibrary)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.composeCompiler)
+}
+
+kotlin {
+    androidLibrary {
+        namespace = "loli.kanna"
+        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        minSdk = libs.versions.android.minSdk.get().toInt()
+
+        packaging {
+            resources {
+                excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            }
+        }
+    }
+
+    listOf(
+        iosArm64(),
+        iosSimulatorArm64()
+    ).forEach { iosTarget ->
+        iosTarget.binaries.framework {
+            baseName = "ComposeApp"
+            isStatic = true
+        }
+    }
+
+    sourceSets {
+        androidMain.dependencies {
+            implementation(libs.compose.uiToolingPreview)
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.compose.uiTooling)
+            implementation(libs.ktor.client.okhttp)
+        }
+        commonMain.dependencies {
+            implementation(project(":shared"))
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.components.resources)
+            implementation(libs.compose.uiToolingPreview)
+            implementation(libs.androidx.lifecycle.viewmodelCompose)
+            implementation(libs.androidx.lifecycle.runtimeCompose)
+
+            implementation(project.dependencies.platform(libs.koin.bom))
+            implementation(libs.koin.core)
+            implementation(libs.koin.compose)
+            implementation(libs.koin.compose.viewmodel)
+            implementation(libs.compose.icons.extended)
+            implementation(libs.compose.icons.core)
+            implementation(libs.ktor.client.core)
+            implementation(libs.kotlinx.datetime)
+
+            implementation(libs.voyager.koin)
+            implementation(libs.voyager.screenmodel)
+            implementation(libs.voyager.transitions)
+            implementation(libs.voyager.navigator)
+            implementation(libs.voyager.navigator.core)
+        }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+        }
+    }
+}
+
+compose {
+    resources {
+        packageOfResClass = "loli.kanna.resources"
+    }
+}
+
+
+--- TỆP: shared/build.gradle.kts ---
+
+plugins {
+    alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.androidKotlinMultiplatformLibrary)
+    alias(libs.plugins.androidLint)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.sqldelight)
+}
+
+kotlin {
+    androidLibrary {
+        namespace = "com.example.shared"
+        compileSdk = 35
+        minSdk = 24
+    }
+
+    listOf(
+        iosX64(),
+        iosArm64(),
+        iosSimulatorArm64(),
+    ).forEach {
+        it.binaries.framework {
+            baseName = "sharedKit"
+            isStatic = true
+        }
+    }
+
+    sourceSets {
+        commonMain {
+            dependencies {
+                implementation(libs.kotlin.stdlib)
+                implementation(project.dependencies.platform(libs.koin.bom))
+                implementation(libs.koin.core)
+                implementation(libs.kotlinx.serialization.json)
+                implementation(libs.kotlinx.datetime)
+
+                // Ktor
+                implementation(libs.ktor.client.core)
+                implementation(libs.ktor.client.logging)
+                implementation(libs.ktor.client.content.negotiation)
+                implementation(libs.ktor.client.auth)
+                implementation(libs.ktor.serialization.kotlinx.json)
+
+                // Multiplatform Settings
+                implementation(libs.multiplatform.settings)
+                implementation(libs.multiplatform.settings.serialization)
+
+                // SQLDelight
+                implementation(libs.sqldelight.runtime)
+                implementation(libs.sqldelight.coroutines)
+            }
+        }
+
+        androidMain.dependencies {
+            implementation(libs.androidx.core.ktx)
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.sqldelight.android.driver)
+        }
+
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+            implementation(libs.sqldelight.native.driver)
+        }
+
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
+    }
+}
+
+sqldelight {
+    databases {
+        create("AppDatabase") {
+            packageName.set("com.example.shared.db")
+        }
+    }
+}
+
+
+--- TỆP: gradle/wrapper/gradle-wrapper.properties ---
+
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.1.0-bin.zip
+networkTimeout=10000
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+
+
+--- TỆP: gradle.properties ---
+
+#Kotlin
+kotlin.code.style=official
+kotlin.daemon.jvmargs=-Xmx3072M
+
+#Gradle
+org.gradle.jvmargs=-Xmx4096M -Dfile.encoding=UTF-8
+org.gradle.configuration-cache=true
+org.gradle.caching=true
+
+#Android
+android.nonTransitiveRClass=true
+android.useAndroidX=true
+android.defaults.buildfeatures.resvalues=true
+android.sdk.defaultTargetSdkToCompileSdkIfUnset=false
+android.enableAppCompileTimeRClass=false
+android.usesSdkInManifest.disallowed=false
+android.uniquePackageNames=false
+android.dependency.useConstraints=true
+android.r8.strictFullModeForKeepRules=false
+android.r8.optimizedResourceShrinking=false
+
+
+--- TỆP: shared/src/commonMain/sqldelight/com/example/shared/db/Habit.sq ---
+
+import kotlinx.datetime.Instant;
+
+CREATE TABLE habit_entity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    icon TEXT NOT NULL,
+    color INTEGER NOT NULL,
+    goalValue INTEGER NOT NULL,
+    goalUnit TEXT NOT NULL,
+    frequency TEXT NOT NULL, -- Hàng ngày, Tùy chỉnh, Ngày cụ thể
+    repeatDays TEXT, -- "1,2,3,4,5,6,7"
+    reminderTime TEXT,
+    startTime TEXT, -- Thời gian bắt đầu (HH:mm)
+    endTime TEXT,   -- Thời gian kết thúc (HH:mm)
+    habitType TEXT NOT NULL, -- BUILD, QUIT
+    createdAt INTEGER NOT NULL
+);
+
+CREATE TABLE habit_completion (
+    habitId INTEGER NOT NULL,
+    completedDate TEXT NOT NULL, -- ISO date YYYY-MM-DD
+    progressValue INTEGER NOT NULL,
+    PRIMARY KEY (habitId, completedDate)
+);
+
+CREATE TABLE habit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    habitId INTEGER NOT NULL,
+    actionTime INTEGER NOT NULL, -- Timestamp of action
+    targetDate TEXT NOT NULL,    -- Date the progress was applied to (YYYY-MM-DD)
+    delta INTEGER NOT NULL,      -- +1 or -1
+    newValue INTEGER NOT NULL
+);
+
+getAllHabits:
+SELECT * FROM habit_entity ORDER BY createdAt DESC;
+
+getHabitById:
+SELECT * FROM habit_entity WHERE id = ?;
+
+insertHabit:
+INSERT OR REPLACE INTO habit_entity(id, name, icon, color, goalValue, goalUnit, frequency, repeatDays, reminderTime, startTime, endTime, habitType, createdAt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteHabit:
+DELETE FROM habit_entity WHERE id = ?;
+
+getCompletionByDate:
+SELECT * FROM habit_completion WHERE completedDate = ?;
+
+getCompletionForHabitByDate:
+SELECT * FROM habit_completion WHERE habitId = ? AND completedDate = ?;
+
+getCompletionHistoryForHabit:
+SELECT * FROM habit_completion WHERE habitId = ? ORDER BY completedDate ASC;
+
+insertCompletion:
+INSERT OR REPLACE INTO habit_completion(habitId, completedDate, progressValue)
+VALUES (?, ?, ?);
+
+deleteCompletion:
+DELETE FROM habit_completion WHERE habitId = ? AND completedDate = ?;
+
+insertLog:
+INSERT INTO habit_log(habitId, actionTime, targetDate, delta, newValue)
+VALUES (?, ?, ?, ?, ?);
+
+getLogsForHabit:
+SELECT * FROM habit_log WHERE habitId = ? ORDER BY actionTime DESC;
+
+deleteLogsForHabit:
+DELETE FROM habit_log WHERE habitId = ?;
+
+
+--- TỆP: androidApp/src/main/AndroidManifest.xml ---
+
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+        android:name=".MainApplication"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        tools:replace="android:label,android:icon,android:roundIcon,android:theme">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".LockScreenActivity"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:exported="true" />
+
+        <service
+            android:name=".LockScreenService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse" />
+
+        <receiver
+            android:name=".LockScreenReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.example.shared.reminder.ReminderReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <service
+            android:name=".MyAccessibilityService"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_config" />
+        </service>
+
+    </application>
+
+</manifest>
+
+--- TỆP: androidApp/src/main/res/xml/accessibility_config.xml ---
+
+<?xml version="1.0" encoding="utf-8"?>
+<accessibility-service
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:notificationTimeout="100"
+    android:canRetrieveWindowContent="false"
+    android:accessibilityFlags="flagDefault" />
+
+--- TỆP: iosApp/iosApp/Info.plist ---
+
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+</dict>
+</plist>
+
+
+--- TỆP: iosApp/Configuration/Config.xcconfig ---
+
+TEAM_ID=
+
+PRODUCT_NAME=Kanna
+PRODUCT_BUNDLE_IDENTIFIER=loli.kanna.Kanna$(TEAM_ID)
+
+CURRENT_PROJECT_VERSION=1
+MARKETING_VERSION=1.0
+
+--- TỆP: iosApp/iosApp/ContentView.swift ---
+
+import UIKit
+import SwiftUI
+import ComposeApp
+
+struct ComposeView: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController {
+        MainViewControllerKt.MainViewController()
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+}
+
+struct ContentView: View {
+    var body: some View {
+        ComposeView()
+            .ignoresSafeArea()
+    }
+}
+
+
+
+
+
+--- TỆP: iosApp/iosApp/iOSApp.swift ---
+
+import SwiftUI
+
+@main
+struct iOSApp: App {
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+        }
+    }
+}
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/data/model/auth/AuthLoginRequest.kt ---
+
+package com.example.shared.data.model.auth
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class AuthLoginRequest(
+    val username: String,
+    val password: String,
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/data/model/auth/AuthRegisterRequest.kt ---
+
+package com.example.shared.data.model.auth
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class AuthRegisterRequest(
+    @SerialName("username")
+    val username: String,
+    @SerialName("password")
+    val password: String,
+    @SerialName("image_url")
+    val imageUrl: String? = null,
+    @SerialName("email")
+    val email: String,
+    @SerialName("phone")
+    val phone: String? = null,
+    @SerialName("address")
+    val address: String? = null,
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/data/model/auth/AuthTokenResponse.kt ---
+
+package com.example.shared.data.model.auth
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class AuthTokenResponse(
+    @SerialName("access_token")
+    val accessToken: String,
+    @SerialName("refresh_token")
+    val refreshToken: String,
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/data/model/device/DeviceCategoryRequest.kt ---
+
+package com.example.shared.data.model.device
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class DeviceCategoryRequest(
+    @SerialName("name")
+    val name: String,
+    @SerialName("description")
+    val description: String
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/data/model/device/DeviceCategoryResponse.kt ---
+
+package com.example.shared.data.model.device
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class DeviceCategoryResponse(
+    @SerialName("id")
+    val id: String,
+    @SerialName("name")
+    val name: String,
+    @SerialName("description")
+    val description: String? = null,
+    @SerialName("created_at")
+    val createdAt: String? = null,
+    @SerialName("updated_at")
+    val updatedAt: String? = null
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/data/model/device/DeviceRequest.kt ---
+
+package com.example.shared.data.model.device
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class DeviceCreateRequest(
+    @SerialName("name")
+    val name: String,
+    @SerialName("description")
+    val description: String,
+    @SerialName("category_id")
+    val categoryId: String
+)
+
+@Serializable
+data class DeviceDetailCreateRequest(
+    @SerialName("device_id")
+    val deviceId: String,
+    @SerialName("area")
+    val area: String
+)
+
+@Serializable
+data class ComponentCreateRequest(
+    @SerialName("name")
+    val name: String,
+    @SerialName("description")
+    val description: String,
+    @SerialName("device_id")
+    val deviceId: String
+)
+
+@Serializable
+data class ComponentDetailCreateRequest(
+    @SerialName("component_id")
+    val componentId: String,
+    @SerialName("device_detail_id")
+    val deviceDetailId: String? = null,
+    @SerialName("buy_at")
+    val buyAt: String? = null,
+    @SerialName("status")
+    val status: String? = null,
+    @SerialName("expirationDate")
+    val expirationDate: String? = null,
+    @SerialName("price")
+    val price: Double
+)
+
+@Serializable
+data class ComponentDetailUpdateRequest(
+    @SerialName("component_id")
+    val componentId: String? = null,
+    @SerialName("device_detail_id")
+    val deviceDetailId: String? = null,
+    @SerialName("buy_at")
+    val buyAt: String? = null,
+    @SerialName("status")
+    val status: String? = null,
+    @SerialName("expirationDate")
+    val expirationDate: String? = null,
+    @SerialName("price")
+    val price: Double? = null
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/data/model/device/DeviceResponse.kt ---
+
+package com.example.shared.data.model.device
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class DeviceListResponse(
+    @SerialName("results")
+    val results: List<DeviceResponse>,
+    @SerialName("total")
+    val total: Int,
+    @SerialName("page")
+    val page: Int,
+    @SerialName("limit")
+    val limit: Int,
+    @SerialName("total_pages")
+    val totalPages: Int
+)
+
+@Serializable
+data class DeviceResponse(
+    @SerialName("id")
+    val id: String,
+    @SerialName("name")
+    val name: String,
+    @SerialName("description")
+    val description: String? = null,
+    @SerialName("image_url")
+    val imageUrl: String? = null,
+    @SerialName("category")
+    val category: DeviceCategoryResponse? = null,
+    @SerialName("list_component")
+    val listComponent: List<ComponentResponse> = emptyList(),
+    @SerialName("created_at")
+    val createdAt: String? = null,
+    @SerialName("updated_at")
+    val updatedAt: String? = null
+)
+
+@Serializable
+data class ComponentResponse(
+    @SerialName("id")
+    val id: String,
+    @SerialName("name")
+    val name: String,
+    @SerialName("description")
+    val description: String? = null,
+    @SerialName("device_id")
+    val deviceId: String,
+    @SerialName("image_url")
+    val imageUrl: String? = null,
+    @SerialName("warrantyMonth")
+    val warrantyMonth: Int? = null,
+    @SerialName("created_at")
+    val createdAt: String? = null,
+    @SerialName("updated_at")
+    val updatedAt: String? = null
+)
+
+@Serializable
+data class ComponentListResponse(
+    @SerialName("results")
+    val results: List<ComponentResponse>,
+    @SerialName("total")
+    val total: Int,
+    @SerialName("page")
+    val page: Int,
+    @SerialName("limit")
+    val limit: Int,
+    @SerialName("total_pages")
+    val totalPages: Int
+)
+
+@Serializable
+data class DeviceDetailResponse(
+    @SerialName("id")
+    val id: String,
+    @SerialName("area")
+    val area: String? = null,
+    @SerialName("status")
+    val status: String? = null,
+    @SerialName("buyAt")
+    val buyAt: String? = null,
+    @SerialName("warranty")
+    val warranty: String? = null,
+    @SerialName("device")
+    val device: DeviceResponse? = null,
+    @SerialName("created_at")
+    val createdAt: String? = null,
+    @SerialName("updated_at")
+    val updatedAt: String? = null
+)
+
+@Serializable
+data class DeviceDetailListResponse(
+    @SerialName("results")
+    val results: List<DeviceDetailResponse>,
+    @SerialName("total")
+    val total: Int,
+    @SerialName("page")
+    val page: Int,
+    @SerialName("limit")
+    val limit: Int,
+    @SerialName("total_pages")
+    val totalPages: Int
+)
+
+@Serializable
+data class ComponentDetailResponse(
+    @SerialName("id")
+    val id: String,
+    @SerialName("status")
+    val status: String? = null,
+    @SerialName("price")
+    val price: Double? = null,
+    @SerialName("buy_at")
+    val buyAt: String? = null,
+    @SerialName("expirationDate")
+    val expirationDate: String? = null,
+    @SerialName("component")
+    val component: ComponentResponse? = null,
+    @SerialName("device_detail")
+    val deviceDetail: DeviceDetailResponse? = null,
+    @SerialName("created_at")
+    val createdAt: String? = null,
+    @SerialName("updated_at")
+    val updatedAt: String? = null
+)
+
+@Serializable
+data class ComponentDetailListResponse(
+    @SerialName("results")
+    val results: List<ComponentDetailResponse>,
+    @SerialName("total")
+    val total: Int,
+    @SerialName("page")
+    val page: Int,
+    @SerialName("limit")
+    val limit: Int,
+    @SerialName("total_pages")
+    val totalPages: Int
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/data/model/user/UserCreateRequest.kt ---
+
+package com.example.shared.data.model.user
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class UserCreateRequest(
+    @SerialName("name")
+    val name: String,
+    @SerialName("email")
+    val email: String,
+    @SerialName("pass")
+    val password: String,
+    @SerialName("address")
+    val address: String? = null,
+    @SerialName("phone")
+    val phone: String? = null,
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/data/model/user/UserResponse.kt ---
+
+package com.example.shared.data.model.user
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class UserResponse(
+    @SerialName("id")
+    val id: String? = null,
+    @SerialName("username")
+    val username: String, // Không null theo yêu cầu
+    @SerialName("email")
+    val email: String? = null,
+    @SerialName("password")
+    val password: String, // Không null theo yêu cầu
+    @SerialName("address")
+    val address: String? = null,
+    @SerialName("phone")
+    val phone: String? = null,
+    @SerialName("role")
+    val role: RoleResponse? = null,
+    @SerialName("is_active")
+    val isActive: Boolean? = null,
+    @SerialName("created_at")
+    val createdAt: String? = null,
+    @SerialName("updated_at")
+    val updatedAt: String? = null
+)
+
+@Serializable
+data class RoleResponse(
+    @SerialName("id")
+    val id: String? = null,
+    @SerialName("name")
+    val name: String? = null,
+    @SerialName("rank")
+    val rank: Int? = null,
+    @SerialName("description")
+    val description: String? = null,
+    @SerialName("created_at")
+    val createdAt: String? = null,
+    @SerialName("updated_at")
+    val updatedAt: String? = null
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/domain/model/Habit.kt ---
+
+package com.example.shared.domain.model
+
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
+
+data class Habit(
+    val id: Int = 0,
+    val name: String,
+    val icon: String,
+    val color: Long,
+    val goalValue: Int,
+    val goalUnit: String,
+    val frequency: String, // Hàng ngày, Tùy chỉnh, Ngày cụ thể
+    val repeatDays: String? = null, // "1,2,3,4,5,6,7" HOẶC "2024-03-01,2024-03-15"
+    val reminderTime: String?,
+    val startTime: String? = null,
+    val endTime: String? = null,
+    val habitType: HabitType = HabitType.BUILD,
+    val createdAt: Instant
+)
+
+enum class HabitType {
+    BUILD, QUIT
+}
+
+data class HabitItem(
+    val habit: Habit,
+    val isCompleted: Boolean,
+    val progress: Int,
+    val date: LocalDate? = null
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/domain/model/HabitLog.kt ---
+
+package com.example.shared.domain.model
+
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
+
+data class HabitLog(
+    val id: Int = 0,
+    val habitId: Int,
+    val actionTime: Instant,
+    val targetDate: LocalDate,
+    val delta: Int,
+    val newValue: Int
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/domain/model/JobApplication.kt ---
+
+package com.example.shared.domain.model
+
+import kotlinx.datetime.Clock
+import kotlinx.datetime.Instant
+
+data class JobApplication(
+    val id: Int = 0,
+    val companyName: String, // Title
+    val position: String,    // Description
+    val status: JobStatus,   // Frequency (DAILY, WEEKLY, etc.)
+    val applyDate: Instant,  // Start Date
+    val notes: String? = null,
+    val link: String? = null,    // Unit (e.g., "glasses", "km")
+    val contact: String? = null, // Target Value (String for now, can be parsed to Int)
+    val createdAt: Instant = kotlin.time.Clock.System.now()
+)
+
+enum class JobStatus(val label: String) {
+    APPLIED("Đã ứng tuyển"),
+    INTERVIEW("Phỏng vấn"),
+    OFFER("Đã nhận offer"),
+    REJECTED("Đã từ chối"),
+}
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/domain/entity/TokenEntity.kt ---
+
+package com.example.shared.domain.entity
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class TokenEntity(
+    val accessToken: String?,
+    val refreshToken: String?,
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/domain/entity/UserEntity.kt ---
+
+package com.example.shared.domain.entity
+
+data class UserEntity(
+    val id: String,
+    val name: String,
+    val email: String,
+    val password: String,
+    val address: String,
+    val phone: String,
+    val role: RoleEntity,
+)
+
+data class RoleEntity(
+    val id: String,
+    val name: String,
+    val rank: Int,
+    val description: String,
+)
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/domain/param/AuthParam.kt ---
+
+package com.example.shared.domain.param
+
+data class RegisterParams(
+    val username: String,
+    val email: String,
+    val password: String,
+    val imageUrl: String?,
+    val address: String?,
+    val phone: String?,
+)
+
+data class LoginParams(
+    val username: String,
+    val password: String,
+)
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/core/network/NetworkResult.kt ---
+
+package com.example.shared.core.network
+
+sealed class NetworkResult<out T> {
+    data class Success<T>(
+        val data: T,
+    ) : NetworkResult<T>()
+
+    data class Error(
+        val message: String,
+        val code: Int? = null,
+        val throwable: Throwable? = null,
+    ) : NetworkResult<Nothing>()
+}
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/core/network/NetworkResultExt.kt ---
+
+package com.example.shared.core.network
+
+import com.example.shared.core.error.AppError
+import com.example.shared.core.response.DataState
+
+
+inline fun <T, R> NetworkResult<T>.toDataState(transform: (T) -> R): DataState<R> =
+    when (this) {
+        is NetworkResult.Success -> {
+            try {
+                DataState.Success(transform(data))
+            } catch (e: Exception) {
+                DataState.Error(
+                    AppError.Mapper(e),
+                )
+            }
+        }
+
+        is NetworkResult.Error -> {
+            DataState.Error(
+                AppError.Network(
+                    message = message,
+                    code = code,
+                ),
+            )
+        }
+    }
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/core/response/DataState.kt ---
+
+package com.example.shared.core.response
+
+import com.example.shared.core.error.AppError
+
+sealed class DataState<out T> {
+    data class Success<out T>(val data: T) : DataState<T>()
+    data class Error(val error: AppError) : DataState<Nothing>()
+    object Loading : DataState<Nothing>()
+}
+
+val DataState.Error.message: String?
+    get() = when (val e = error) {
+        is AppError.Network -> e.message
+        is AppError.Validation -> e.message
+        is AppError.Mapper -> e.throwable.message
+        is AppError.Unknown -> e.throwable?.message
+    }
+
+
+--- TỆP: shared/src/commonMain/kotlin/com/example/shared/core/error/AppError.kt ---
+
+package com.example.shared.core.error
+
+sealed class AppError {
+    data class Network(
+        val message: String?,
+        val code: Int?,
+    ) : AppError()
+
+    data class Validation(
+        val field: String,
+        val message: String,
+    ) : AppError()
+
+    data class Mapper(
+        val throwable: Throwable,
+    ) : AppError()
+
+    data class Unknown(
+        val throwable: Throwable?,
+    ) : AppError()
+}
+
+
+--- TỆP: composeApp/src/commonMain/kotlin/loli/kanna/auth/login/LoginContract.kt ---
+
+package loli.kanna.auth.login
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Object used for a type safe destination to a Login route
+ */
+@Serializable
+object LoginDestination
+
+/**
+ * UI State that represents LoginScreen
+ **/
+data class LoginState(
+    val email: String = "",
+    val password: String = "",
+    val isLoading: Boolean = false,
+    val isSuccess: Boolean = false,
+    val emailError: String? = null,
+    val passwordError: String? = null,
+    val loginError: String? = null,
+    val accessToken: String? = null
+)
+
+/**
+ * Login Actions emitted from the UI Layer
+ * passed to the coordinator to handle
+ **/
+sealed interface LoginAction {
+    data class EmailChanged(val email: String) : LoginAction
+    data class PasswordChanged(val password: String) : LoginAction
+    data object OnLoginClick : LoginAction
+    data object OnRegisterClick : LoginAction
+    data object GetToken : LoginAction
+}
+
+
+--- TỆP: composeApp/src/commonMain/kotlin/loli/kanna/auth/register/RegisterContract.kt ---
+
+package loli.kanna.auth.register
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+object RegisterDestination
+
+data class RegisterState(
+    val username: String = "",
+    val email: String = "",
+    val password: String = "",
+    val imageUrl: String = "",
+    val address: String = "",
+    val phone: String = "",
+    val isLoading: Boolean = false,
+    val usernameError: String? = null,
+    val emailError: String? = null,
+    val passwordError: String? = null,
+    val phoneError: String? = null,
+    val addressError: String? = null,
+    val registerError: String? = null,
+    val isSuccess: Boolean = false
+)
+
+sealed interface RegisterAction {
+    data class UsernameChanged(val username: String) : RegisterAction
+    data class EmailChanged(val email: String) : RegisterAction
+    data class PasswordChanged(val password: String) : RegisterAction
+    data class ImageUrlChanged(val imageUrl: String) : RegisterAction
+    data class AddressChanged(val address: String) : RegisterAction
+    data class PhoneChanged(val phone: String) : RegisterAction
+    data object OnRegisterClick : RegisterAction
+    data object OnBackClick : RegisterAction
+}
+
+
+--- TỆP: composeApp/src/commonMain/kotlin/loli/kanna/jobtracker/presentation/habit/create/CreateHabitState.kt ---
+
+package loli.kanna.jobtracker.presentation.habit.create
+
+import com.example.shared.domain.model.HabitType
+import kotlinx.datetime.LocalDate
+
+data class CreateHabitState(
+    val name: String = "",
+    val icon: String = "🚶",
+    val color: Long = 0xFFFF5722,
+    val goalValue: Int = 1,
+    val goalUnit: String = "lần",
+    val frequency: String = "Hàng ngày",
+    val selectedDays: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7), // 1=Thứ 2, 7=CN
+    val specificDates: Set<LocalDate> = emptySet(),
+    val reminderTime: String? = "09:30",
+    val startTime: String? = null,
+    val endTime: String? = null,
+    val habitType: HabitType = HabitType.BUILD,
+    val isSaving: Boolean = false,
+    val isSaved: Boolean = false,
+    val showIconPicker: Boolean = false,
+    val showColorPicker: Boolean = false,
+    val showDatePicker: Boolean = false,
+)
+
+
+--- TỆP: composeApp/src/commonMain/kotlin/loli/kanna/jobtracker/presentation/habit/detail/HabitDetailState.kt ---
+
+package loli.kanna.jobtracker.presentation.habit.detail
+
+import com.example.shared.domain.model.Habit
+import com.example.shared.domain.model.HabitItem
+import com.example.shared.domain.model.HabitLog
+import kotlinx.datetime.LocalDate
+
+enum class LogFilterAction { ALL, PLUS, MINUS }
+
+data class HabitDetailState(
+    val habit: Habit? = null,
+    val history: List<HabitItem> = emptyList(),
+    val logs: List<HabitLog> = emptyList(),
+    val filteredLogs: List<HabitLog> = emptyList(),
+    val selectedFilterAction: LogFilterAction = LogFilterAction.ALL,
+    val selectedFilterDate: LocalDate? = null,
+    val isLoading: Boolean = false
+)
+
+
+--- TỆP: composeApp/src/commonMain/kotlin/loli/kanna/jobtracker/presentation/habit/home/HabitHomeState.kt ---
+
+package loli.kanna.jobtracker.presentation.habit.home
+
+import com.example.shared.domain.model.HabitItem
+import kotlinx.datetime.*
+import kotlin.time.Clock
+
+data class HabitHomeState(
+    val habits: List<HabitItem> = emptyList(),
+    val selectedDate: LocalDate = Clock.System
+        .now()
+        .toLocalDateTime(TimeZone.currentSystemDefault())
+        .date,
+    val isLoading: Boolean = false,
+    val completedHabitName: String? = null,
+)
+
+
+--- TỆP: composeApp/src/commonMain/kotlin/loli/kanna/profile/ProfileState.kt ---
+
+package loli.kanna.profile
+
+import com.example.shared.domain.entity.UserEntity
+
+data class ProfileState(
+    val isLoading: Boolean = false,
+    val user: UserEntity? = null,
+    val error: String? = null
+)
+
+
+===============================================================================
+10. DANH MỤC TỆP MÃ NGUỒN/TÀI NGUYÊN CỦA CÁC MODULE CHÍNH
+===============================================================================
+iosApp\Configuration\Config.xcconfig
+iosApp\iosApp.xcodeproj\project.pbxproj
+iosApp\iosApp\Preview Content\Preview Assets.xcassets\Contents.json
+iosApp\iosApp\iOSApp.swift
+iosApp\iosApp\Info.plist
+iosApp\iosApp\ContentView.swift
+iosApp\iosApp.xcodeproj\project.xcworkspace\contents.xcworkspacedata
+composeApp/src\iosMain\kotlin\loli\kanna\Platform.ios.kt
+composeApp/src\iosMain\kotlin\loli\kanna\MainViewController.kt
+iosApp\iosApp\Assets.xcassets\Contents.json
+iosApp\iosApp\Assets.xcassets\AppIcon.appiconset\Contents.json
+iosApp\iosApp\Assets.xcassets\AppIcon.appiconset\app-icon-1024.png
+iosApp\iosApp\Assets.xcassets\AccentColor.colorset\Contents.json
+composeApp/src\commonMain\kotlin\loli\kanna\App.kt
+composeApp/src\commonTest\kotlin\loli\kanna\ComposeAppCommonTest.kt
+composeApp/src\commonMain\kotlin\loli\kanna\ui\theme\Type.kt
+composeApp/src\commonMain\kotlin\loli\kanna\ui\theme\Theme.kt
+composeApp/src\commonMain\kotlin\loli\kanna\ui\theme\Color.kt
+composeApp/src\commonMain\kotlin\loli\kanna\profile\ProfileViewModel.kt
+composeApp/src\commonMain\kotlin\loli\kanna\profile\ProfileState.kt
+composeApp/src\commonMain\kotlin\loli\kanna\profile\ProfileScreen.kt
+composeApp/src\commonMain\kotlin\loli\kanna\Platform.kt
+composeApp/src\commonMain\composeResources\font\manrope_semibold.ttf
+composeApp/src\commonMain\composeResources\font\manrope_regular.ttf
+composeApp/src\commonMain\composeResources\font\manrope_medium.ttf
+composeApp/src\commonMain\composeResources\font\manrope_bold.ttf
+composeApp/src\androidMain\kotlin\loli\kanna\Platform.android.kt
+composeApp/src\androidMain\res\values\strings.xml
+composeApp/src\commonMain\composeResources\drawable\compose-multiplatform.xml
+composeApp/src\androidMain\res\mipmap-xxxhdpi\ic_launcher_round.png
+composeApp/src\androidMain\res\mipmap-xxxhdpi\ic_launcher.png
+androidApp/src\test\java\loli\kanna\ExampleUnitTest.kt
+composeApp/src\androidMain\res\mipmap-xxhdpi\ic_launcher_round.png
+composeApp/src\androidMain\res\mipmap-xxhdpi\ic_launcher.png
+composeApp/src\androidMain\res\mipmap-anydpi-v26\ic_launcher_round.xml
+composeApp/src\androidMain\res\mipmap-anydpi-v26\ic_launcher.xml
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\home\HabitHomeViewModel.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\home\HabitHomeState.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\home\HabitHomeScreen.kt
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\DeviceTypeScreen.kt
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\DeviceInstanceScreen.kt
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\DeviceDetailScreen.kt
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\DeviceDashboardScreen.kt
+androidApp/src\androidTest\java\loli\kanna\ExampleInstrumentedTest.kt
+composeApp/src\androidMain\res\drawable-v24\ic_launcher_foreground.xml
+composeApp/src\androidMain\res\mipmap-xhdpi\ic_launcher_round.png
+composeApp/src\androidMain\res\mipmap-xhdpi\ic_launcher.png
+composeApp/src\androidMain\res\drawable\ic_launcher_background.xml
+androidApp/src\main\res\xml\accessibility_config.xml
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\device\DeviceListViewModel.kt
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\device\DeviceListScreen.kt
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\device\DeviceDialog.kt
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\device\DeviceDetailViewModel.kt
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\device\DeviceDetailScreen.kt
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\device\ComponentDetailViewModel.kt
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\device\ComponentDetailScreen.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\home\components\HabitSleepSummaryCard.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\home\components\HabitSearchAndFilters.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\home\components\HabitHomeTopBar.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\home\components\HabitCard.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\home\components\HabitCalendarStrip.kt
+composeApp/src\androidMain\res\mipmap-mdpi\ic_launcher_round.png
+composeApp/src\androidMain\res\mipmap-mdpi\ic_launcher.png
+androidApp/src\main\res\values\strings.xml
+composeApp/src\androidMain\res\mipmap-hdpi\ic_launcher_round.png
+composeApp/src\androidMain\res\mipmap-hdpi\ic_launcher.png
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\detail\HabitDetailViewModel.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\detail\HabitDetailState.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\detail\HabitDetailScreen.kt
+composeApp/src\commonMain\kotlin\loli\kanna\Greeting.kt
+androidApp/src\main\res\mipmap-xxxhdpi\ic_launcher_round.png
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\component\ComponentViewModel.kt
+composeApp/src\commonMain\kotlin\loli\kanna\device\DeviceManagementScreen.kt
+androidApp/src\main\res\mipmap-xxxhdpi\ic_launcher.png
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\component\ComponentScreen.kt
+androidApp/src\main\res\mipmap-xxhdpi\ic_launcher_round.png
+androidApp/src\main\res\mipmap-xxhdpi\ic_launcher.png
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\detail\components\HabitWeeklyProgressChart.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\detail\components\HabitHistoryLogsSection.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\detail\components\HabitDetailInfoSection.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\detail\components\HabitDetailHeader.kt
+androidApp/src\main\res\mipmap-xhdpi\ic_launcher_round.png
+androidApp/src\main\res\mipmap-xhdpi\ic_launcher.png
+composeApp/src\commonMain\kotlin\loli\kanna\di\UiModule.kt
+composeApp/src\commonMain\kotlin\loli\kanna\di\Koin.kt
+androidApp/src\main\res\mipmap-mdpi\ic_launcher_round.png
+androidApp/src\main\res\mipmap-mdpi\ic_launcher.png
+shared/src\androidMain\kotlin\com\example\shared\reminder\ReminderReceiver.kt
+shared/src\androidMain\kotlin\com\example\shared\reminder\AndroidReminderManager.kt
+shared/src\androidMain\kotlin\com\example\shared\Platform.android.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\create\CreateHabitViewModel.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\create\CreateHabitState.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\create\CreateHabitScreen.kt
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\category\CategoryViewModel.kt
+composeApp/src\commonMain\kotlin\loli\kanna\devicemanagement\ui\category\CategoryDialog.kt
+composeApp/src\commonMain\kotlin\loli\kanna\auth\register\RegisterViewModel.kt
+composeApp/src\commonMain\kotlin\loli\kanna\auth\register\RegisterScreen.kt
+composeApp/src\commonMain\kotlin\loli\kanna\auth\register\RegisterContract.kt
+androidApp/src\main\res\drawable-v24\ic_launcher_foreground.xml
+androidApp/src\main\res\mipmap-hdpi\ic_launcher_round.png
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\create\components\CreateHabitSelectionBox.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\create\components\CreateHabitSegmentButton.kt
+composeApp/src\commonMain\kotlin\loli\kanna\jobtracker\presentation\habit\create\components\CreateHabitSectionTitle.kt
+shared/src\androidMain\kotlin\com\example\shared\di\PlatformModule.android.kt
+androidApp/src\main\res\mipmap-hdpi\ic_launcher.png
+shared/src\androidMain\kotlin\com\example\shared\Constants.kt
+shared/src\androidMain\AndroidManifest.xml
+shared/src\iosMain\kotlin\com\example\shared\Platform.ios.kt
+androidApp/src\main\res\drawable\ic_launcher_background.xml
+composeApp/src\commonMain\kotlin\loli\kanna\auth\register\components\RegisterContent.kt
+composeApp/src\commonMain\kotlin\loli\kanna\device_management\model\DeviceModels.kt
+androidApp/src\main\AndroidManifest.xml
+shared/src\androidHostTest\kotlin\com\example\shared\ExampleUnitTest.kt
+shared/src\iosMain\kotlin\com\example\shared\Constants.kt
+androidApp/src\main\res\mipmap-anydpi-v26\ic_launcher_round.xml
+androidApp/src\main\res\mipmap-anydpi-v26\ic_launcher.xml
+shared/src\androidMain\kotlin\com\example\shared\db\DriverFactory.android.kt
+shared/src\androidDeviceTest\kotlin\com\example\shared\ExampleInstrumentedTest.kt
+shared/src\iosMain\kotlin\com\example\shared\db\DriverFactory.ios.kt
+composeApp/src\commonMain\kotlin\loli\kanna\auth\login\LoginContract.kt
+composeApp/src\commonMain\kotlin\loli\kanna\auth\login\LoginScreen.kt
+composeApp/src\commonMain\kotlin\loli\kanna\auth\login\LoginViewModel.kt
+shared/src\iosMain\kotlin\com\example\shared\di\PlatformModule.ios.kt
+shared/src\commonMain\kotlin\JobDatabase.kt
+composeApp/src\commonMain\kotlin\loli\kanna\device_management\ui\DeviceDashboardScreen.kt
+shared/src\androidMain\kotlin\com\example\shared\data\dataSource\remote\KtorClient.android.kt
+androidApp/src\main\java\loli\kanna\AlarmHelper.kt
+shared/src\commonMain\kotlin\com\example\shared\Platform.kt
+androidApp/src\main\java\loli\kanna\reminder\ReminderReceiver.kt
+androidApp/src\main\java\loli\kanna\MyAccessibilityService.kt
+androidApp/src\main\java\loli\kanna\MainApplication.kt
+androidApp/src\main\java\loli\kanna\MainActivity.kt
+androidApp/src\main\java\loli\kanna\LockScreenTrigger.kt
+androidApp/src\main\java\loli\kanna\LockScreenService.kt
+androidApp/src\main\java\loli\kanna\LockScreenReceiver.kt
+androidApp/src\main\java\loli\kanna\LockScreenActivity.kt
+shared/src\commonMain\sqldelight\com\example\shared\db\Habit.sq
+shared/src\appleMain\kotlin\com\example\shared\data\dataSource\remote\KtorClient.apple.kt
+shared/src\commonMain\kotlin\com\example\shared\db\DriverFactory.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\validation\Validator.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\param\AuthParam.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\validation\ValidationRule.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\validation\ValidationResult.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\validation\ValidationException.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\validation\CommonRules.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\validation\AppValidator.kt
+shared/src\commonMain\kotlin\com\example\shared\core\usecase\baseUseCase.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\model\JobApplication.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\model\HabitLog.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\model\Habit.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\usecase\token\GetAccessTokenUseCase.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\usecase\token\ClearTokenUseCase.kt
+shared/src\commonMain\kotlin\com\example\shared\core\response\DataState.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\entity\UserEntity.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\usecase\auth\AuthRegisterUseCase.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\entity\TokenEntity.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\usecase\auth\AuthLoginUseCase.kt
+shared/src\commonMain\kotlin\com\example\shared\core\network\NetworkResultExt.kt
+shared/src\commonMain\kotlin\com\example\shared\core\network\NetworkResult.kt
+shared/src\commonMain\kotlin\com\example\shared\core\mapper\BaseMapper.kt
+shared/src\commonMain\kotlin\com\example\shared\di\DataModule.kt
+shared/src\commonMain\kotlin\com\example\shared\data\repositoryImpl\local\TokenRepositoryImpl.kt
+shared/src\commonMain\kotlin\com\example\shared\data\repositoryImpl\DeviceRepositoryImpl.kt
+shared/src\commonMain\kotlin\com\example\shared\data\repositoryImpl\AuthRepositoryImpl.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\repository\DeviceRepository.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\repository\AuthRepository.kt
+shared/src\commonMain\kotlin\com\example\shared\core\error\AppError.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\repository\local\TokenRepository.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\repository\JobRepository.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\repository\HabitRepository.kt
+shared/src\commonMain\kotlin\com\example\shared\domain\reminder\ReminderManager.kt
+shared/src\commonMain\kotlin\com\example\shared\data\repository\HabitRepositoryImpl.kt
+shared/src\commonMain\kotlin\com\example\shared\core\api\NetworkCall.kt
+shared/src\commonMain\kotlin\com\example\shared\core\api\BaseRemoteDataSource.kt
+shared/src\commonMain\kotlin\com\example\shared\core\api\ApiResponse.kt
+shared/src\commonMain\kotlin\com\example\shared\data\mapper\UserMapper.kt
+shared/src\commonMain\kotlin\com\example\shared\data\mapper\TokenMapper.kt
+shared/src\commonMain\kotlin\com\example\shared\data\mapper\AuthMapper.kt
+shared/src\commonMain\kotlin\com\example\shared\data\dataSource\remote\KtorClient.kt
+shared/src\commonMain\kotlin\com\example\shared\data\dataSource\remote\DeviceRemoteDataSource.kt
+shared/src\commonMain\kotlin\com\example\shared\data\dataSource\remote\AuthRemoteDataSource.kt
+shared/src\commonMain\kotlin\com\example\shared\data\dataSource\local\TokenLocalDataSourceImpl.kt
+shared/src\commonMain\kotlin\com\example\shared\data\dataSource\local\TokenLocalDataSource.kt
+shared/src\commonMain\kotlin\com\example\shared\data\model\user\UserResponse.kt
+shared/src\commonMain\kotlin\com\example\shared\data\model\user\UserCreateRequest.kt
+shared/src\commonMain\kotlin\com\example\shared\data\model\auth\AuthLoginRequest.kt
+shared/src\commonMain\kotlin\com\example\shared\data\model\auth\AuthRegisterRequest.kt
+shared/src\commonMain\kotlin\com\example\shared\data\model\auth\AuthTokenResponse.kt
+shared/src\commonMain\kotlin\com\example\shared\data\model\device\DeviceCategoryRequest.kt
+shared/src\commonMain\kotlin\com\example\shared\data\model\device\DeviceResponse.kt
+shared/src\commonMain\kotlin\com\example\shared\data\model\device\DeviceRequest.kt
+shared/src\commonMain\kotlin\com\example\shared\data\model\device\DeviceCategoryResponse.kt
+
+
+================ HIỆN TRẠNG SAU ĐỢT 3 ================
+# Kanna — Đợt 3: tính toàn vẹn dữ liệu, quyền và đóng gói Android
+
+Ngày: 16/11/2026. Tiếp tục trực tiếp trên thay đổi đợt 1/2 trong working tree.
+Không merge/commit hoặc phát hành lên dịch vụ bên ngoài.
+
+## Đã sửa trong nghiệp vụ
+
+- Thêm updateHabitProgress: đọc tiến độ hiện tại trong DB, tính delta và ghi
+  completion + log trong cùng transaction trên IO. Bấm nhanh không tính dựa
+  vào snapshot UI cũ. Có giới hạn dưới 0 và tránh tràn Int khi cộng delta.
+- Absolute update (đường toggle cũ, gồm màn hình khóa legacy) cũng đi qua cùng
+  transaction. Ghi log theo delta thực tế; thao tác không đổi giá trị không tạo log.
+- Mục tiêu một lần được set 0/1 theo ý định đánh dấu; bấm lặp trước khi UI cập
+  nhật không cộng thành 2. Mục tiêu nhiều đơn vị vẫn dùng delta đọc DB mới nhất.
+- Trang chủ chụp lại ngày ngay lúc bấm; chuyển lịch khi thao tác đang xử lý không
+  chuyển tiến độ sang ngày khác. Kết quả flow chỉ áp dụng khi khớp ngày đang xem.
+- Xóa thói quen dọn cả completion và log trong transaction, rồi hủy nhắc.
+- Chặn cập nhật tiến độ hoặc lưu form sửa đã cũ sau khi bản ghi bị xóa;
+  không tạo completion mồ côi hoặc vô tình tạo lại habit bằng INSERT OR REPLACE.
+- Sửa thói quen giữ createdAt ban đầu, không đẩy bản ghi lên đầu như vừa tạo mới.
+- Màn hình chi tiết khóa nút xóa khi đang xử lý, chỉ quay lại sau thành công;
+  nếu xóa lỗi, giữ hộp thoại và dữ liệu để thử lại. Lỗi ghi tiến độ có snackbar.
+
+## Lịch và trạng thái giao diện
+
+- Dùng chung Habit.isScheduledOn giữa lọc danh sách, tính lịch thứ và chi tiết.
+  Lịch tùy chỉnh rỗng/sai không bị coi là hằng ngày. Có 5 unit test riêng.
+- Trang chủ phân biệt chưa có thói quen với ngày đang xem không có lịch.
+- Chi tiết phân biệt chưa ghi tiến độ và không có lịch theo cấu hình hiện tại.
+  Đây là cấu hình hiện tại, không tự suy diễn lịch sử lịch lặp trước khi người dùng sửa.
+- Nối mục Cài đặt trong drawer vào ReminderSettingsScreen thật: trạng thái
+  thông báo, mở cài đặt thông báo, trạng thái exact alarm và nút mở quyền tùy chọn.
+  Trạng thái cập nhật khi quay lại app. Không thêm gate chặn vào ứng dụng.
+- Bổ sung nhãn accessibility rõ ràng cho công tắc Nhắc tôi ở Android/iOS.
+
+## Cấu hình và tài nguyên
+
+- Bỏ Ktor BODY logging và các println raw response/mapping exception có thể
+  chứa dữ liệu tài khoản; không in token hoặc body API ra log.
+- Android usesCleartextTraffic=false; base URL Android đang khai báo HTTPS.
+  Không thay backend, endpoint, model xác thực hoặc lấy tài khoản thật để thử API.
+- Khôi phục 20 PNG launcher icon 0 byte ở androidApp và composeApp từ các file
+  icon hợp lệ sẵn trong scaffold kanna/composeApp. Không tạo logo mới hoặc thay
+  thiết kế adaptive icon; sửa dữ liệu asset hỏng làm AAPT release thất bại.
+- Sửa assertion packageName sai trong ExampleInstrumentedTest template.
+- Viết lại README theo module root và lệnh build/test đang dùng thực tế.
+- Schema ba bảng không thay đổi; chỉ thêm truy vấn DELETE completion theo habit.
+  Trigger gây lỗi trong test chỉ dùng trên DB emulator và được drop trong finally.
+
+## Kiểm thử thực tế
+
+Môi trường: AVD Pixel_9a, Android API 37. Không phải máy vật lý.
+
+| Ca | Kết quả |
+|---|---|
+| 19 unit test (13 lịch nhắc + 5 lịch theo ngày + 1 template) | ĐẠT, 0 lỗi |
+| 100 lượt tăng đồng thời, progress=100 và đủ 100 log | ĐẠT trên SQLite Android |
+| Cố tình làm ghi log lỗi, completion phải rollback | ĐẠT |
+| Set tuyệt đối và delta dùng chung log; set lặp idempotent; giảm dừng ở 0 | ĐẠT |
+| Tiến độ hai ngày độc lập | ĐẠT |
+| Xóa dọn completion/log; cập nhật/sửa muộn bị từ chối | ĐẠT |
+| Sửa giữ ngày tạo ban đầu | ĐẠT |
+| Package name của app target | ĐẠT |
+| Vào Cài đặt từ drawer, thấy trạng thái bị chặn rồi quay lại | ĐẠT qua UI |
+| Bật Nhắc tôi và bấm Don't allow ngay trên permission dialog | ĐẠT qua UI, không mô phỏng deny bằng repository |
+| Mở notification settings, quay lại vẫn giữ tên nhập và lưu khi quyền bị từ chối | ĐẠT qua UI |
+| Cố tình làm xóa lỗi: vẫn ở dialog, dữ liệu còn; bỏ lỗi và thử lại mới quay về home | ĐẠT qua UI/DB |
+| 360dp, font scale 1.5, chế độ tối: chọn ngày, cộng/trừ, chi tiết, sửa/tạo với bàn phím | ĐẠT smoke test, có screenshot |
+| Build debug + test APK | ĐẠT |
+| bundleRelease và lintVitalRelease | ĐẠT |
+| AAB có chuỗi Compose .cvr và Manrope | ĐẠT, kiểm tra nội dung ZIP |
+| AAB ký bằng khóa release thật | CHƯA CÓ KHÓA; AAB hiện không có signature entries |
+| Thiết bị vật lý, nhiều OEM, Doze dài, kill đúng lúc notify | CHƯA CHẠY |
+| Kênh notification bị tắt riêng (không phải quyền app) | CHƯA kiểm tra UI riêng |
+| Backend đăng nhập/API qua mạng thật sau thay đổi logging/HTTPS | CHƯA chạy, không dùng tài khoản thật |
+| iOS | CHƯA build/test trên macOS |
+
+Nhóm dữ liệu/package chạy OK (7 tests). Nhóm permission/settings/delete recovery
+chạy OK (1 test). Nhóm dark/large/keyboard smoke chạy OK (1 test). Tổng 9 test
+instrumentation ở đợt này đã thực thi, không tính skip là đạt.
+Các lần thử ban đầu bị lỗi selector/scroll trong test harness đã được sửa và chạy lại.
+
+## Lệnh và bằng chứng
+
+Build:
+.\gradlew.bat :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest :androidApp:testDebugUnitTest
+.\gradlew.bat :androidApp:bundleRelease
+
+Test thiết bị theo nhóm class:
+- loli.kanna.HabitDataIntegrityTest,loli.kanna.ExampleInstrumentedTest
+- loli.kanna.ReminderPermissionUiTest
+- loli.kanna.HabitReminderInstrumentedTest#habitUiSmokeSelectDateProgressCreateEditDetail
+
+Permission UI test cần revoke POST_NOTIFICATIONS và clear user-set/user-fixed
+BÊN NGOÀI tiến trình instrumentation để permission dialog xuất hiện thật.
+Fixture UI dùng token giả chỉ trong emulator, không sửa mã xác thực; token cũ
+được trả lại trong finally. Dữ liệu test và trigger được cleanup.
+Density, font scale, night mode và cấu hình bàn phím emulator đã được trả về giá trị ban đầu.
+
+Bằng chứng cục bộ:
+- androidApp/build/test-results/testDebugUnitTest/TEST-*.xml
+- androidApp/build/reports/tests/testDebugUnitTest/index.html
+- build/data-dot-3/logs/: log build, release và instrumentation.
+- build/data-dot-3/ui-dark-large.png: ảnh smoke test ở 360dp/font 1.5/dark.
+- build/data-dot-3/permission-ui-final.png: ảnh cuối ca quyền/cài đặt/xóa.
+- build/data-dot-3/ui-environment.json: cấu hình emulator trước kiểm thử.
+
+Artifact:
+- APK: androidApp/build/outputs/apk/debug/androidApp-debug.apk
+- AAB: androidApp/build/outputs/bundle/release/androidApp-release.aab
+  Kích thước 17.702.161 byte (~17,7 MB). Chưa có chữ ký release, không phải
+  bản đã xuất bản Google Play. Không tạo hoặc đưa keystore/mật khẩu vào repo.
+
+## Tệp sửa/thêm trong đợt này
+
+- shared/.../domain/repository/HabitRepository.kt
+- shared/.../data/repository/HabitRepositoryImpl.kt
+- shared/.../domain/model/HabitSchedule.kt (mới)
+- shared/.../domain/reminder/NextHabitReminder.kt
+- shared/src/commonMain/sqldelight/.../Habit.sq
+- shared/.../data/dataSource/remote/KtorClient.kt
+- shared/.../core/api/BaseRemoteDataSource.kt
+- composeApp/.../habit/home/HabitHomeViewModel.kt, HabitHomeState.kt, HabitHomeScreen.kt
+- composeApp/.../habit/detail/HabitDetailViewModel.kt, HabitDetailState.kt, HabitDetailScreen.kt
+- composeApp/.../settings/ReminderSettingsScreen.kt (mới)
+- composeApp/src/androidMain/.../ReminderSettingsContent.android.kt (mới)
+- composeApp/src/iosMain/.../ReminderSettingsContent.ios.kt (mới)
+- composeApp/.../ReminderPermissionControl.android.kt và .ios.kt
+- composeApp/src/commonMain/composeResources/values/habit_strings.xml
+- androidApp/src/main/AndroidManifest.xml
+- androidApp/src/androidTest/.../HabitDataIntegrityTest.kt (mới)
+- androidApp/src/androidTest/.../ReminderPermissionUiTest.kt (mới)
+- androidApp/src/androidTest/.../HabitReminderInstrumentedTest.kt, ExampleInstrumentedTest.kt
+- androidApp/src/test/.../HabitScheduleTest.kt (mới)
+- androidApp/src/main/res/mipmap-*/ và composeApp/src/androidMain/res/mipmap-*/ (20 PNG)
+- README.md, KANNA_TONG_QUAN_DU_AN.txt, báo cáo này.
+
+## Phần còn cần trước khi phát hành
+
+- Khóa ký release/upload và cấu hình ký do chủ dự án cung cấp; versionCode hiện vẫn 1.
+- Kiểm thử máy vật lý/OEM và các tình huống nền dài ở bảng trên.
+- Thông tin listing/icon thương hiệu/chính sách riêng tư và tài khoản Play Console.
+- Chưa đổi quyết định sản phẩm: đăng nhập vẫn theo luồng cũ; habit không đồng bộ
+  server và chưa chia DB theo user. Quy tắc QUIT vẫn dùng mục tiêu tiến độ hiện tại.
+- Hồ sơ cá nhân/đổi mật khẩu, iOS và một số màn hình thiết bị còn phần stub như
+  hồ sơ kỹ thuật trước; không tự bịa endpoint hoặc cam kết backend chưa có hợp đồng.
+- Không tự purge dữ liệu mồ côi đã tồn tại từ bản cũ; thao tác xóa mới đã dọn đầy đủ.
