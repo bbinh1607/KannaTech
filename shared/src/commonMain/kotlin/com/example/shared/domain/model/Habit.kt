@@ -37,6 +37,13 @@ data class HabitItem(
     val weeklyTotal: Int = 0
 )
 
+/** A scheduled past occurrence that still needs a daily check-in. */
+fun HabitItem.needsDailyCatchUp(date: LocalDate): Boolean =
+    !habit.goalOn(date).weekly && when (habit.habitType) {
+        HabitType.BUILD -> !isCompleted
+        HabitType.QUIT -> !recorded
+    }
+
 /** QUIT uses an inclusive limit and a recorded check-in, even when the value is zero. */
 fun Habit.meetsGoal(value: Int?): Boolean = value != null && when (habitType) {
     HabitType.BUILD -> value >= goalValue

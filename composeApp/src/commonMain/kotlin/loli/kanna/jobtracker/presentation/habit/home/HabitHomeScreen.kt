@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.datetime.*
 import com.example.shared.domain.reminder.nextHabitReminder
 import loli.kanna.jobtracker.presentation.habit.habitExtra
+import loli.kanna.jobtracker.presentation.habit.agenda.HabitAgendaScreen
 import loli.kanna.jobtracker.presentation.habit.library.HabitLibraryScreen
 import loli.kanna.jobtracker.presentation.habit.stats.WeeklyOverviewScreen
 import androidx.compose.material.icons.filled.BarChart
@@ -205,6 +206,18 @@ class HabitHomeScreen : Screen {
                             }
                             item("calendar") {
                                 HabitCalendarStrip(state.selectedDate, viewModel::onDateSelected)
+                            }
+                            if (state.hasAnyHabits) {
+                                item("agenda") {
+                                    OutlinedButton(
+                                        onClick = { navigator.push(HabitAgendaScreen()) },
+                                        modifier = Modifier.padding(horizontal = 20.dp),
+                                    ) {
+                                        Icon(Icons.Default.EventAvailable, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(habitExtra("Lịch thói quen", "Habit agenda"))
+                                    }
+                                }
                             }
                             if (state.habits.isNotEmpty() || query.isNotEmpty() || !options.isDefault) {
                                 item("search") {

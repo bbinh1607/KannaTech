@@ -12,7 +12,14 @@ import kotlinx.datetime.LocalDate
 import loli.kanna.jobtracker.presentation.habit.habitExtra
 
 @Composable
-internal fun HabitProgressEditDialog(date: LocalDate, old: Int?, unit: String, dismiss: () -> Unit, save: suspend (Int) -> Unit) {
+internal fun HabitProgressEditDialog(
+    date: LocalDate,
+    old: Int?,
+    unit: String,
+    dismiss: () -> Unit,
+    habitName: String? = null,
+    save: suspend (Int) -> Unit,
+) {
     var input by rememberSaveable(date.toString()) { mutableStateOf(old?.toString().orEmpty()) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -23,6 +30,7 @@ internal fun HabitProgressEditDialog(date: LocalDate, old: Int?, unit: String, d
         title = { Text(habitExtra("Sửa tiến độ ngày $date", "Edit progress for $date")) },
         text = {
             Column {
+                habitName?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
                 OutlinedTextField(input, { input = it.take(10) }, singleLine = true, enabled = !saving,
                     label = { Text(unit.ifBlank { habitExtra("Số lượng", "Amount") }) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
