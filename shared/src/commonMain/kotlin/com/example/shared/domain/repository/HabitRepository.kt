@@ -15,6 +15,8 @@ interface HabitRepository {
     suspend fun undoHabitProgress(habitId: Int, date: LocalDate, expected: Int, previous: Int?, logId: Long): Boolean
     fun hasHabits(): Flow<Boolean>
     fun getAllHabitItems(date: LocalDate): Flow<List<HabitItem>>
+    /** Observes scheduled items for each requested date, in the same order as [dates]. */
+    fun getHabitItems(dates: List<LocalDate>): Flow<List<List<HabitItem>>>
     fun getHabitByIdFlow(id: Int): Flow<Habit?>
     suspend fun getHabitById(id: Int): Habit?
     suspend fun getReminderPhoto(habitId: Int): ByteArray?

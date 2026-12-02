@@ -4,18 +4,11 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import app.cash.sqldelight.coroutines.mapToOne
-import kotlinx.coroutines.flow.distinctUntilChanged
 import com.example.shared.cloud.LocalCloudStore
 import com.example.shared.db.AppDatabase
 import com.example.shared.db.Habit_entity
 import com.example.shared.db.Habit_log
 import com.example.shared.domain.model.*
-import com.example.shared.domain.model.HabitItem
-import com.example.shared.domain.model.HabitProgressEdit
-import com.example.shared.domain.model.HabitLog
-import com.example.shared.domain.model.HabitType
-import com.example.shared.domain.model.isScheduledOn
-import com.example.shared.domain.model.meetsGoal
 import com.example.shared.domain.reminder.ReminderManager
 import com.example.shared.domain.repository.HabitRepository
 import com.example.shared.domain.repository.ReminderPhotoEdit
@@ -23,11 +16,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.plus
 
 class HabitRepositoryImpl(
     private val db: AppDatabase,
@@ -40,30 +33,28 @@ class HabitRepositoryImpl(
 
     override fun hasHabits(): Flow<Boolean> = queries.countHabits().asFlow().mapToOne(Dispatchers.IO).map { it > 0 }.distinctUntilChanged()
 
-    override fun getAllHabitItems(date: LocalDate): Flow<List<HabitItem>> {
-        val habitsFlow = queries.getAllHabits().asFlow().mapToList(Dispatchers.IO)
+    override fun getAllHabitItems(date: LocalDate): Flow<List<HabitItem>> =
+        getHabitItems(listOf(date)).map { it.single() }
+
+    override fun getHabitItems(dates: List<LocalDate>): Flow<List<List<HabitItem>>> {
+        if (dates.isEmpty()) return flowOf(emptyList())
+        val habitsFlow = getHabits()
         val completionsFlow =
-            queries.getCompletionsBetween(date.weekStart().toString(), date.toString()).asFlow().mapToList(Dispatchers.IO)
+            queries.getCompletionsBetween(dates.min().weekStart().toString(), dates.max().toString())
+                .asFlow()
+                .mapToList(Dispatchers.IO)
 
         return combine(habitsFlow, completionsFlow) { habits, completions ->
-            val byHabit = completions.groupBy { it.habitId }
-            habits
-                .filter { habitEntity ->
-                    habitEntity.toReminderHabit().isScheduledOn(date)
-                }.map { habitEntity ->
-                    val habit = habitEntity.toReminderHabit()
-                    val records = byHabit[habitEntity.id].orEmpty().associate { LocalDate.parse(it.completedDate) to it.progressValue.toInt() }
-                    val completion = records[date]
-                    val total = if (habit.goalOn(date).weekly) habit.weekValue(date, records) else 0
-                    HabitItem(
-                        habit = habit,
-                        isCompleted = habit.meetsGoalOn(date, completion, total),
-                        recorded = completion != null,
-                        weeklyTotal = total,
-                        progress = completion ?: 0,
-                        date = date,
-                    )
+            val recordsByHabit = completions.groupBy { it.habitId }.mapValues { (_, records) ->
+                records.associate { LocalDate.parse(it.completedDate) to it.progressValue.toInt() }
+            }
+            dates.map { date ->
+                habits.mapNotNull { habit ->
+                    if (!habit.isScheduledOn(date)) return@mapNotNull null
+                    val records = recordsByHabit[habit.id.toLong()].orEmpty()
+                    habit.toProgressItem(date, records[date], records)
                 }
+            }
         }
     }
 
@@ -87,8 +78,7 @@ class HabitRepositoryImpl(
             val habit = habitEntity.toReminderHabit()
             val records = history.associate { LocalDate.parse(it.completedDate) to it.progressValue.toInt() }
             records.map { (date, value) ->
-                val total = if (habit.goalOn(date).weekly) habit.weekValue(date, records) else 0
-                HabitItem(habit, habit.meetsGoalOn(date, value, total), value, date, weeklyTotal = total)
+                habit.toProgressItem(date, value, records)
             }
         }
     }
@@ -293,6 +283,18 @@ class HabitRepositoryImpl(
             delta = delta.toInt(),
             newValue = newValue.toInt(),
         )
+}
+
+private fun Habit.toProgressItem(date: LocalDate, value: Int?, records: Map<LocalDate, Int>): HabitItem {
+    val total = if (goalOn(date).weekly) weekValue(date, records) else 0
+    return HabitItem(
+        habit = this,
+        isCompleted = meetsGoalOn(date, value, total),
+        progress = value ?: 0,
+        date = date,
+        recorded = value != null,
+        weeklyTotal = total,
+    )
 }
 
 internal fun Habit_entity.toReminderHabit(): Habit =

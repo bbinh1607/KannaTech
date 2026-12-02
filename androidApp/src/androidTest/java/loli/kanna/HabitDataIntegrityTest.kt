@@ -7,6 +7,7 @@ import com.example.shared.domain.model.*
 import com.example.shared.domain.repository.HabitRepository
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.datetime.LocalDate
 import kotlin.time.Instant
 import org.junit.*
@@ -158,5 +159,39 @@ class HabitDataIntegrityTest {
         val afterWednesday = repository.getAllHabitItems(wednesday).first().single { it.habit.id == habit.id }
         assertTrue(afterWednesday.isCompleted)
         assertEquals(2, afterWednesday.weeklyTotal)
+    }
+
+    @Test fun multiDayProgressKeepsDateOrderAndUpdatesAfterUndo() = runBlocking {
+        val habit = create()
+        val tuesday = LocalDate(2026, 11, 17)
+        val wednesday = LocalDate(2026, 11, 18)
+        val nextMonday = LocalDate(2026, 11, 23)
+        val dates = listOf(nextMonday, wednesday, tuesday)
+        repository.editPlan(habit.id) {
+            it.plan.copy(goals = mapOf(date.toString() to HabitGoal(10, weekly = true)))
+        }
+        repository.recordHabitProgress(habit.id, date, 4)
+        repository.recordHabitProgress(habit.id, wednesday, 6)
+
+        val updates = repository.getHabitItems(dates).produceIn(this)
+        try {
+            fun List<List<HabitItem>>.items() = map { day -> day.single { it.habit.id == habit.id } }
+            val initial = withTimeout(5_000) { updates.receive().items() }
+            assertEquals(dates, initial.map { it.date })
+            assertEquals(listOf(0, 10, 4), initial.map { it.weeklyTotal })
+            assertEquals(listOf(false, true, false), initial.map { it.isCompleted })
+
+            val saved = repository.recordHabitProgress(habit.id, tuesday, 7)
+            val change = checkNotNull(saved.progressEdit)
+            val recorded = withTimeout(5_000) { updates.receive().items() }
+            assertEquals(listOf(0, 17, 11), recorded.map { it.weeklyTotal })
+            assertTrue(recorded.last().recorded)
+
+            assertTrue(repository.undoHabitProgress(habit.id, tuesday, saved.progress, change.previous, change.logId))
+            val restored = withTimeout(5_000) { updates.receive().items() }
+            assertEquals(initial, restored)
+        } finally {
+            updates.cancel()
+        }
     }
 }

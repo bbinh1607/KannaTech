@@ -7,11 +7,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.core.screen.Screen
@@ -22,8 +25,9 @@ import com.example.shared.domain.model.HabitType
 import com.example.shared.domain.model.goalOn
 import com.example.shared.domain.model.needsDailyCatchUp
 import com.example.shared.domain.repository.HabitRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.datetime.*
 import loli.kanna.jobtracker.presentation.habit.detail.HabitDetailScreen
@@ -48,16 +52,19 @@ internal class HabitAgendaScreen : Screen {
         val zone = TimeZone.currentSystemDefault()
         val today = Clock.System.todayIn(zone)
         var catchUp by rememberSaveable { mutableStateOf(false) }
+        var upcomingOffset by rememberSaveable { mutableIntStateOf(0) }
+        var catchUpOffset by rememberSaveable { mutableIntStateOf(0) }
         var editKey by rememberSaveable { mutableStateOf<String?>(null) }
         var retry by remember { mutableIntStateOf(0) }
-        val start = if (catchUp) today.minus(1, DateTimeUnit.DAY) else today
+        val weekOffset = if (catchUp) catchUpOffset else upcomingOffset
+        val start = today.plus(7 * weekOffset - if (catchUp) 1 else 0, DateTimeUnit.DAY)
         val dates = remember(start, catchUp) {
             List(7) { start.plus(if (catchUp) -it else it, DateTimeUnit.DAY) }
         }
         val flow = remember(repository, dates, retry) {
-            combine<List<HabitItem>, AgendaState>(dates.map(repository::getAllHabitItems)) { days ->
-                AgendaState.Ready(days.toList())
-            }.catch { emit(AgendaState.Failed) }
+            repository.getHabitItems(dates)
+                .map<List<List<HabitItem>>, AgendaState> { AgendaState.Ready(it) }
+                .catch { emit(AgendaState.Failed) }
         }
         val state by key(flow) { flow.collectAsStateWithLifecycle(AgendaState.Loading) }
         val days = (state as? AgendaState.Ready)?.days
@@ -76,6 +83,9 @@ internal class HabitAgendaScreen : Screen {
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
         val savedLabel = habitExtra("Đã lưu tiến độ", "Progress saved")
+        val undoLabel = habitExtra("Hoàn tác", "Undo")
+        val undoneLabel = habitExtra("Đã hoàn tác", "Progress restored")
+        val undoFailedLabel = habitExtra("Không thể hoàn tác lần ghi này.", "Could not undo this change.")
 
         Scaffold(
             topBar = {
@@ -109,15 +119,10 @@ internal class HabitAgendaScreen : Screen {
                             icon = {},
                         ) { Text(habitExtra("Ghi bù", "Catch up")) }
                     }
-                    val first = if (catchUp) dates.last() else dates.first()
-                    val last = if (catchUp) dates.first() else dates.last()
-                    Text(
-                        "$first – $last",
-                        Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    val listState = key(catchUp) { rememberLazyListState() }
+                    AgendaWeekNavigation(dates, weekOffset, catchUp) { offset ->
+                        if (catchUp) catchUpOffset = offset else upcomingOffset = offset
+                    }
+                    val listState = key(dates) { rememberLazyListState() }
                     when {
                         state == AgendaState.Failed -> {
                             TextButton(onClick = { retry++ }, modifier = Modifier.padding(horizontal = 20.dp)) {
@@ -186,10 +191,64 @@ internal class HabitAgendaScreen : Screen {
                     dismiss = { editKey = null },
                     habitName = editing.habit.name,
                     save = { value ->
-                        repository.recordHabitProgress(editing.habit.id, editDate, value)
+                        val updated = repository.recordHabitProgress(editing.habit.id, editDate, value)
+                        val change = updated.progressEdit
                         snackbar.currentSnackbarData?.dismiss()
-                        scope.launch { snackbar.showSnackbar(savedLabel, duration = SnackbarDuration.Short) }
+                        scope.launch {
+                            val result = snackbar.showSnackbar(
+                                message = savedLabel,
+                                actionLabel = undoLabel.takeIf { change != null },
+                                duration = SnackbarDuration.Short,
+                            )
+                            if (change != null && result == SnackbarResult.ActionPerformed) {
+                                val undone = try {
+                                    repository.undoHabitProgress(
+                                        updated.habit.id, editDate, updated.progress, change.previous, change.logId,
+                                    )
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    false
+                                }
+                                snackbar.showSnackbar(if (undone) undoneLabel else undoFailedLabel)
+                            }
+                        }
                     },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgendaWeekNavigation(
+    dates: List<LocalDate>,
+    offset: Int,
+    catchUp: Boolean,
+    onOffsetChange: (Int) -> Unit,
+) {
+    val first = if (catchUp) dates.last() else dates.first()
+    val last = if (catchUp) dates.first() else dates.last()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(enabled = catchUp || offset > 0, onClick = { onOffsetChange(offset - 1) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, habitExtra("Tuần trước", "Previous week"))
+            }
+            Text(
+                "$first – $last",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center,
+            )
+            IconButton(enabled = !catchUp || offset < 0, onClick = { onOffsetChange(offset + 1) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, habitExtra("Tuần sau", "Next week"))
+            }
+        }
+        if (offset != 0) {
+            TextButton(onClick = { onOffsetChange(0) }) {
+                Text(
+                    if (catchUp) habitExtra("7 ngày vừa qua", "Last 7 days")
+                    else habitExtra("Từ hôm nay", "Back to today"),
                 )
             }
         }

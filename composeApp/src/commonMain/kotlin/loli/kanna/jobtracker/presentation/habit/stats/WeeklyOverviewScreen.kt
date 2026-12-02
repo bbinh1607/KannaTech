@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -19,7 +20,6 @@ import com.example.shared.domain.model.goalOn
 import com.example.shared.domain.model.weekStart
 import com.example.shared.domain.repository.HabitRepository
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.*
 import kotlin.time.Clock
@@ -47,11 +47,11 @@ class WeeklyOverviewScreen : Screen {
         val monday = currentWeek.plus(7 * weekOffset, DateTimeUnit.DAY)
         val dates = remember(monday) { List(7) { monday.plus(it, DateTimeUnit.DAY) } }
         val flow = remember(repository, dates, retry) {
-            combine(dates.map(repository::getAllHabitItems)) { it.toList() }
+            repository.getHabitItems(dates)
                 .map { WeekProgress(days = it) }
                 .catch { emit(WeekProgress(failed = true)) }
         }
-        val state by key(flow) { flow.collectAsState(WeekProgress()) }
+        val state by key(flow) { flow.collectAsStateWithLifecycle(WeekProgress()) }
         val back = habitExtra("Quay lại", "Back")
         Scaffold(topBar = {
             TopAppBar(
